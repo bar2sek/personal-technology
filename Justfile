@@ -289,6 +289,20 @@ ha-apply:
 ha-status:
     kubectl -n home-automation get pods,pvc,ingress
 
+# Deploy ha-mcp Streamable HTTP MCP server (docs/505)
+ha-mcp-apply:
+    kubectl apply -f kubernetes/apps/home-assistant/ha-mcp.yaml
+    kubectl -n home-automation rollout status deploy/ha-mcp --timeout=5m
+
+# Check ha-mcp deployment, pod, PVC and tailnet ingress
+ha-mcp-status:
+    kubectl -n home-automation get deploy/ha-mcp pods -l app=ha-mcp
+    kubectl -n home-automation get pvc/ha-mcp-data-pvc ingress/ha-mcp-tailnet
+
+# Tail ha-mcp logs
+ha-mcp-logs:
+    kubectl -n home-automation logs deploy/ha-mcp --tail=100 -f
+
 # One-time backup setup: copy the upload key into the namespace, create the NAS folder
 ha-backup-bootstrap:
     #!/usr/bin/env bash

@@ -226,13 +226,11 @@ graph LR
 - A separate state container, so workload identities can't read hub state and the reverse.
 - Policy still applies to the pipeline: cost guardrails deny paid Defender plans, premium SKUs and so on, whoever deploys.
 
-**Open decisions:**
-1. Same repo (`infra-cloud-deployments` with path filters and a second environment) or a dedicated platform repo with CODEOWNERS.
-2. Scope the roles to the connectivity subscription, or to the platform connectivity MG.
-3. Hub design and cost: Azure Firewall is roughly $900/month, so the hub needs a cost-safe design (e.g., NSGs, or a NAT gateway only when needed) before any pipeline applies it.
+**Full design and open decisions (D1–D5): [[419-azure-platform-pipeline|docs/419]].** Cost isn't one of them: Phase 2 is ~$1/month by design, and per-hour items (Firewall, VPN Gateway, DNS Private Resolver) are Phase 6 on-demand labs ([[411-azure-mini-enterprise-architecture|docs/411]]).
 
 ## 🔗 Related
 
 - [[416-azure-management-groups-and-policy|416 - Phase 1 Hub & Runbook]] · [[417-azure-policy-cost-safe-alz|417 - Cost-Safe ALZ Policy]]
 - [[409-github-cloud-oidc-gitops|409 - GitHub Actions Multi-Cloud OIDC]]
+- [[419-azure-platform-pipeline|419 - Azure Platform Pipeline (design)]]
 - [[412-azure-lab-cost-guardrails|412 - Cost Guardrails & Admin-Only Bootstrap State]]

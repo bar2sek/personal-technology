@@ -393,6 +393,48 @@ Expected noise at boot: *"could not validate that the sqlite3 database was shutd
 > [!NOTE]
 > The production restore hasn't been exercised; only the drill has. The archive holds one consistent `home-assistant_v2.db` and no `-wal` or `-shm`, so clear those from the volume first: a stale `-wal` beside a restored database can corrupt it.
 
+## 🤖 AI Observability (`ha-mcp`)
+
+`ha-mcp` (`ghcr.io/homeassistant-ai/ha-mcp`, running `ha-mcp-web`) exposes Home Assistant's state, history, and long-term recorder statistics over **Streamable HTTP** (`8086`) so AI clients such as Antigravity can analyze Refoss circuit energy and Lennox S40 HVAC behavior directly without shell `kubectl exec` database queries.
+
+```mermaid
+graph LR
+    AGY["Antigravity Plugin<br/>(<MCP_SECRET_PATH>/readonly)"] -->|"HTTPS over Tailscale"| TS["Tailscale Proxy<br/>ha-mcp.tail6e33.ts.net"]
+    TS --> MCP["ha-mcp Pod (999:999)<br/>READ_ONLY_MODE=true · :8086"]
+    MCP -->|"Cluster DNS :80"| HA["Service/home-assistant<br/>home-automation.svc.cluster.local"]
+    MCP --> PVC[("ha-mcp-data-pvc<br/>rook-ceph-block 1 Gi")]
+```
+
+| Decision | Choice | Why |
+| :--- | :--- | :--- |
+| Read-only posture | `READ_ONLY_MODE="true"` env + `/readonly` client URL | Defense in depth: the env var locks out write tools server-wide (authoritative over Web Settings UI), and `/readonly` adds per-connection read-only enforcement |
+| Network exposure | Tailnet-only Ingress (`ha-mcp.tail6e33.ts.net`) | Matches `ntfy` and `frigate`; works on LAN and remotely over Tailscale with zero UniFi DNS or public Cloudflare records |
+| Endpoint auth | High-entropy `MCP_SECRET_PATH` in `Secret/ha-mcp-secrets` | Streamable HTTP clients only require a URL; keeping the path secret inside a gitignored Secret protects both `<path>` and `<path>/settings` |
+| Backend routing | Cluster-internal DNS `http://home-assistant.home-automation.svc.cluster.local` | Avoids ingress hairpinning and `trusted_proxies` changes |
+| Pod security | Non-root `999:999`, `readOnlyRootFilesystem: true`, `drop: ["ALL"]` | Tighter than namespace `baseline`; `/tmp` uses a `128Mi` `emptyDir` |
+| Persistence | `1Gi` `rook-ceph-block` PVC (`subPath: data`) | Preserves Web Settings UI overrides (`<MCP_SECRET_PATH>/settings`) across restarts without `lost+found` collisions |
+| Probes | `MCP_HEALTHZ="true"` (`/healthz`) | Opt-in liveness/readiness/startup endpoint for kubelet (disabled by default upstream) |
+
+### Setup & Verification
+
+1. Generate a Long-Lived Access Token in Home Assistant (**Profile → Security → Long-lived access tokens**).
+2. Copy `kubernetes/apps/home-assistant/ha-mcp-secrets.example.yaml` to `kubernetes/apps/home-assistant/ha-mcp-secrets.yaml` (gitignored), generate a secret path with `printf '/private_%s\n' "$(openssl rand -hex 16)"`, and fill in both fields.
+3. Create the Secret (`kubectl create -f` avoids keeping a duplicate copy in the `last-applied-configuration` annotation), deploy `ha-mcp`, and verify `/healthz` over Tailscale:
+
+```bash
+kubectl create -f kubernetes/apps/home-assistant/ha-mcp-secrets.yaml
+just ha-mcp-apply
+just ha-mcp-status
+curl -fsS https://ha-mcp.tail6e33.ts.net/healthz
+```
+
+### Gotchas
+
+* **`READ_ONLY_MODE=true` is locked by env:** `ha-mcp` treats process environment variables as authoritative over `feature_flags.json`, so the Web Settings UI shows Read Only Mode as read-only (`"env"`). Enabling write tools later requires an intentional manifest change.
+* **Token permissions:** Using an HA owner/admin Long-Lived Access Token ensures full read access to system metadata, recorder stats, and configs while `READ_ONLY_MODE=true` blocks all mutating MCP tools at the server layer.
+* **Backups:** `ha-mcp-data-pvc` only holds optional Web Settings UI overrides (`feature_flags.json`), not recorder history, so it is intentionally excluded from the HA SQLite backup CronJobs.
+* **Never commit `ha-mcp-secrets.yaml`:** Only `ha-mcp-secrets.example.yaml` is tracked; `*-secrets.yaml` is ignored by `.gitignore`.
+
 ## ❓ Open Items
 
 - [ ] Doc 201's firewall matrix doesn't match Terraform on VLAN numbering for IoT. Confirm the live rules in UniFi, then correct the doc.

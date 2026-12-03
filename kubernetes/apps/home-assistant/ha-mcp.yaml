@@ -1,0 +1,153 @@
+# ==============================================================================
+# ha-mcp: Read-Only Streamable HTTP MCP Server for Home Assistant (docs/505)
+# ==============================================================================
+# Reached only over the tailnet (ha-mcp.tail6e33.ts.net, no LAN ingress and no
+# public DNS record). Authenticates via a high-entropy MCP_SECRET_PATH in
+# Secret/ha-mcp-secrets and enforces read-only access via READ_ONLY_MODE=true.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ha-mcp-data-pvc
+  namespace: home-automation
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-block
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ha-mcp
+  namespace: home-automation
+spec:
+  replicas: 1
+  # RWO volume: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ha-mcp
+  template:
+    metadata:
+      labels:
+        app: ha-mcp
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ha-mcp
+          image: ghcr.io/homeassistant-ai/ha-mcp:9.3.0@sha256:8da893a58da84be7c6e2a8057dfac4fc74821bc5bf17676b5223e439e914db2b
+          command: ["ha-mcp-web"]
+          ports:
+            - containerPort: 8086
+              name: http
+          env:
+            - name: TZ
+              value: "America/Chicago"
+            - name: HOMEASSISTANT_URL
+              value: "http://home-assistant.home-automation.svc.cluster.local"
+            - name: HOMEASSISTANT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ha-mcp-secrets
+                  key: HOMEASSISTANT_TOKEN
+            - name: MCP_SECRET_PATH
+              valueFrom:
+                secretKeyRef:
+                  name: ha-mcp-secrets
+                  key: MCP_SECRET_PATH
+            - name: MCP_HOST
+              value: "0.0.0.0"
+            - name: MCP_PORT
+              value: "8086"
+            - name: MCP_HEALTHZ
+              value: "true"
+            # Env var is authoritative over Web Settings UI overrides
+            - name: READ_ONLY_MODE
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # subPath avoids ext4 lost+found inside ~/.ha-mcp
+            - name: ha-mcp-data
+              mountPath: /home/mcpuser/.ha-mcp
+              subPath: data
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: ha-mcp-data
+          persistentVolumeClaim:
+            claimName: ha-mcp-data-pvc
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ha-mcp
+  namespace: home-automation
+spec:
+  selector:
+    app: ha-mcp
+  ports:
+    - port: 80
+      targetPort: http
+      name: http
+---
+# Tailnet-only HTTPS as ha-mcp.tail6e33.ts.net (same pattern as ntfy/frigate).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ha-mcp-tailnet
+  namespace: home-automation
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: ha-mcp
+      port:
+        name: http
+  tls:
+    - hosts:
+        - ha-mcp

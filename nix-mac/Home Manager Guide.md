@@ -55,6 +55,7 @@ graph TD
 | Casks, brews, macOS defaults, fonts, firewall, printer, ZSA Voyager HID | Machine | `darwin.nix` (`nix-darwin`) |
 | Developer & homelab CLIs (`uv`, `kubectl`, `talosctl`, `k9s`, `sops`, `claude-code`, etc.) | User | `home.nix` (`home.packages`) |
 | `~/Justfile` and `~/.local/bin/tailscale` | User | `home.nix` (`home.file`) |
+| Private Antigravity plugins (`~/.gemini/config/plugins/*` → Drive `.antigravity/plugins/*`) | User | `home.nix` (`home.activation.linkAntigravityPlugins`) |
 | Git (`~/.config/git/config`), GitHub CLI (`~/.config/gh/config.yml`), SSH (`~/.ssh/config`) | User | `home.nix` (`programs.git`, `programs.gh`, `programs.ssh`) |
 | Zsh, Powerlevel10k, `fzf`, `eza`, `bat`, `zoxide`, `direnv` | User | `home.nix` (`programs.zsh` + native HM modules) |
 | Ghostty and VS Code config (cask-installed apps) | User | `home.nix` (`programs.ghostty`, `programs.vscode`) |

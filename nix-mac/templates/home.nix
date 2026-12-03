@@ -1,4 +1,4 @@
-{ pkgs, config, ... }: {
+{ pkgs, config, lib, ... }: {
   home.stateVersion = "26.11"; # Set once at adoption; never bump casually
 
   # ----------------------------------------------------------------------
@@ -61,6 +61,34 @@
   # Powerlevel10k layout. `p10k configure` cannot write this read-only link:
   # run it, then copy its output over templates/p10k.zsh and `just switch`.
   home.file.".p10k.zsh".source = ./p10k.zsh;
+
+  # Declarative symlink for private Antigravity plugins backed up in Google Drive
+  # (second-brain/.antigravity/plugins/* -> ~/.gemini/config/plugins/*).
+  # Uses a GoogleDrive-* glob so no personal email ever enters Git.
+  home.activation.linkAntigravityPlugins = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    shopt -s nullglob
+    drive_matches=("$HOME"/Library/CloudStorage/GoogleDrive-*/"My Drive"/second-brain/.antigravity/plugins)
+    shopt -u nullglob
+    if [ ''${#drive_matches[@]} -gt 0 ] && [ -d "''${drive_matches[0]}" ]; then
+      src_dir="''${drive_matches[0]}"
+      dst_dir="$HOME/.gemini/config/plugins"
+      run mkdir -p "$dst_dir"
+      for plugin in "$src_dir"/*; do
+        [ -d "$plugin" ] || continue
+        name="$(basename "$plugin")"
+        target="$dst_dir/$name"
+        if [ -L "$target" ]; then
+          if [ "$(readlink "$target")" != "$plugin" ]; then
+            run ln -sfn "$plugin" "$target"
+          fi
+        elif [ ! -e "$target" ]; then
+          run ln -sfn "$plugin" "$target"
+        else
+          echo "Skipping Antigravity plugin '$name': $target exists and is not a symlink"
+        fi
+      done
+    fi
+  '';
 
   # ----------------------------------------------------------------------
   # 3. Git, GitHub CLI & SSH Configuration

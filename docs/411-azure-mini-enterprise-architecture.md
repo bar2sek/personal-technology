@@ -154,6 +154,7 @@ Each phase is a checkpoint: plan output reviewed, then an explicit approval befo
 - **`bootstrap/azure/`** (this repo, applied locally): identity work CI must not hold rights for: Entra apps, OIDC trust for the split plan/apply CI identities, budgets, the admin-only state account and the CI state account ([[418-azure-ci-rbac-and-state|docs/418]]).
 - **`bootstrap/azure-governance/`** (this repo, applied locally, decided 2026-11-09): management groups, subscription placement, Azure Policy (`avm-ptn-alz`) and CI role assignments at MG scope ([[416-azure-management-groups-and-policy|docs/416]]). A separate root so policy churn never re-plans the root holding the SSO secret.
 - **Workload roots:** `infra-cloud-deployments`, applied through GitHub Actions OIDC (plan identity on PRs, apply identity behind the `production` environment). CI's rights cover only the landingzones and sandbox MGs.
+- **Platform roots (planned, decided 2026-11-24):** Phase 2 hub networking in a separate platform repo, applied through its own plan/apply OIDC identities scoped to the hub resource groups in connectivity. The identities, RGs and RBAC come from `bootstrap/*`. Design: [[419-azure-platform-pipeline|docs/419]].
 
 ---
 
