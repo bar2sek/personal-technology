@@ -296,8 +296,8 @@ ha-mcp-apply:
 
 # Check ha-mcp deployment, pod, PVC and tailnet ingress
 ha-mcp-status:
-    kubectl -n home-automation get deploy/ha-mcp pods -l app=ha-mcp
-    kubectl -n home-automation get pvc/ha-mcp-data-pvc ingress/ha-mcp-tailnet
+    kubectl -n home-automation get deploy/ha-mcp pvc/ha-mcp-data-pvc svc/ha-mcp ingress/ha-mcp-tailnet
+    kubectl -n home-automation get pods -l app=ha-mcp
 
 # Tail ha-mcp logs
 ha-mcp-logs:

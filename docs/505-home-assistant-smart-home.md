@@ -428,6 +428,14 @@ just ha-mcp-status
 curl -fsS https://ha-mcp.tail6e33.ts.net/healthz
 ```
 
+### Antigravity Plugin
+
+Antigravity connects via a machine-local, toggleable plugin at `~/.gemini/config/plugins/home-assistant/`:
+
+* `plugin.json`: plugin metadata and starter prompts.
+* `mcp_config.json` (mode `0600`, outside Git): points `home-assistant-mcp` at `https://ha-mcp.tail6e33.ts.net<MCP_SECRET_PATH>/readonly` over Streamable HTTP.
+* If `MCP_SECRET_PATH` is rotated in `Secret/ha-mcp-secrets`, update `mcp_config.json` to match.
+
 ### Gotchas
 
 * **`READ_ONLY_MODE=true` is locked by env:** `ha-mcp` treats process environment variables as authoritative over `feature_flags.json`, so the Web Settings UI shows Read Only Mode as read-only (`"env"`). Enabling write tools later requires an intentional manifest change.
