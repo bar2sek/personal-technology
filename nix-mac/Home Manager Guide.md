@@ -53,8 +53,10 @@ graph TD
 | Concern | Scope | Owner |
 |---|---|---|
 | Casks, brews, macOS defaults, fonts, firewall, printer, ZSA Voyager HID | Machine | `darwin.nix` (`nix-darwin`) |
+| Custom macOS apps not in Homebrew/nixpkgs (`OpenBoard.app` + `/run/current-system/sw/bin/openboard`) | Machine | `darwin.nix` (`environment.systemPackages`) |
 | Developer & homelab CLIs (`uv`, `kubectl`, `talosctl`, `k9s`, `sops`, `claude-code`, etc.) | User | `home.nix` (`home.packages`) |
 | `~/Justfile` and `~/.local/bin/tailscale` | User | `home.nix` (`home.file`) |
+| Declarative public Antigravity plugins (`~/.gemini/config/plugins/openboard/`) | User | `home.nix` (`home.file`) |
 | Private Antigravity plugins (`~/.gemini/config/plugins/*` → Drive `.antigravity/plugins/*`) | User | `home.nix` (`home.activation.linkAntigravityPlugins`) |
 | Git (`~/.config/git/config`), GitHub CLI (`~/.config/gh/config.yml`), SSH (`~/.ssh/config`) | User | `home.nix` (`programs.git`, `programs.gh`, `programs.ssh`) |
 | Zsh, Powerlevel10k, `fzf`, `eza`, `bat`, `zoxide`, `direnv` | User | `home.nix` (`programs.zsh` + native HM modules) |
@@ -63,7 +65,10 @@ graph TD
 | Secrets (`~/.zshrc.local`, `~/.ssh/id_ed25519`, `~/.config/gh/hosts.yml`) | User | **Never in Nix.** Local untracked files |
 
 > [!IMPORTANT]
-> Homebrew still **installs** GUI apps (`darwin.nix`). home-manager only writes their **config files** (`home.nix`). Keep that split: casks stay in the `darwin.nix` `homebrew` block.
+> Homebrew still **installs** standard GUI apps (`darwin.nix`). home-manager only writes their **config files** (`home.nix`). Keep that split: casks stay in the `darwin.nix` `homebrew` block.
+
+> [!NOTE]
+> **Why OpenBoard uses a custom Nix derivation (`pkgs._7zz`):** `igorsyrbu/openboard` has no official Homebrew cask or `nixpkgs` package yet (Homebrew's `openboard` cask is an unrelated whiteboard app). Its release DMG uses an APFS partition, which `pkgs.undmg` cannot unpack (`only HFS file systems are supported`), so `templates/darwin.nix` extracts it with `pkgs._7zz` and sets `dontFixup = true` to preserve the app's ad-hoc code signature. To upgrade, bump `version` and `hash` in `templates/darwin.nix` (using `nix-prefetch-url` + `nix hash convert --hash-algo sha256 --to sri`) and run `just switch`.
 
 ---
 

@@ -90,6 +90,31 @@
     fi
   '';
 
+  # Declarative Antigravity plugin for OpenBoard's local stdio MCP server (`openboard mcp`).
+  # Uses the stable nix-darwin system bin path so GUI-launched Antigravity never hits shell PATH issues.
+  home.file.".gemini/config/plugins/openboard/plugin.json".text = ''
+    {
+      "name": "openboard",
+      "displayName": "OpenBoard",
+      "description": "Local-first macOS Kanban and project planning via OpenBoard's stdio MCP server (openboard mcp).",
+      "homepage": "https://igorsyrbu.github.io/openboard/",
+      "repository": "https://github.com/igorsyrbu/openboard"
+    }
+  '';
+
+  home.file.".gemini/config/plugins/openboard/mcp_config.json".text = ''
+    {
+      "mcpServers": {
+        "openboard": {
+          "command": "/run/current-system/sw/bin/openboard",
+          "args": [
+            "mcp"
+          ]
+        }
+      }
+    }
+  '';
+
   # ----------------------------------------------------------------------
   # 3. Git, GitHub CLI & SSH Configuration
   # ----------------------------------------------------------------------

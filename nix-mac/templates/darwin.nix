@@ -1,4 +1,38 @@
-{ pkgs, config, inputs, ... }: {
+{ pkgs, config, inputs, ... }:
+let
+  # Declarative macOS app + CLI/MCP server for igorsyrbu/openboard (no Homebrew cask or nixpkgs entry yet).
+  # Uses 7zz because the release DMG contains an APFS partition (undmg only supports HFS+).
+  # To upgrade: bump `version` and `hash` (from `nix-prefetch-url` + `nix hash convert --hash-algo sha256 --to sri`).
+  openboard = pkgs.stdenvNoCC.mkDerivation rec {
+    pname = "openboard";
+    version = "0.1.0";
+
+    src = pkgs.fetchurl {
+      url = "https://github.com/igorsyrbu/openboard/releases/download/v${version}/OpenBoard-${version}.dmg";
+      hash = "sha256-7+BT1ORP/Dx6N75vqyv9vasy6bIcs/DV7+avFLbbQ7g=";
+    };
+
+    nativeBuildInputs = [ pkgs._7zz ];
+
+    sourceRoot = ".";
+    unpackCmd = ''
+      7zz x -snld -bb0 "$curSrc" >/dev/null
+    '';
+
+    dontConfigure = true;
+    dontBuild = true;
+    dontFixup = true; # Keep the bundled ad-hoc code signature intact
+
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/Applications" "$out/bin"
+      cp -PR OpenBoard.app "$out/Applications/"
+      ln -s "$out/Applications/OpenBoard.app/Contents/Helpers/openboard" "$out/bin/openboard"
+      runHook postInstall
+    '';
+  };
+in
+{
   # Allow unfree packages (e.g., claude-code, VS Code marketplace extensions)
   nixpkgs.config.allowUnfree = true;
   # Adds pkgs.vscode-marketplace* (all marketplace extensions) to pkgs
@@ -12,6 +46,7 @@
   environment.systemPackages = [
     pkgs.git
     pkgs.just
+    openboard
   ];
 
   # Terraform provider binaries are shared across every root and repo from one
@@ -137,6 +172,7 @@
         "/Applications/Antigravity.app"
         "/Applications/Visual Studio Code.app"
         "/Applications/Ghostty.app"
+        "/Applications/Nix Apps/OpenBoard.app"
         "/Applications/Obsidian.app"
         "/Applications/OrbStack.app"
       ];
