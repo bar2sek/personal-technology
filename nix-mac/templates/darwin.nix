@@ -113,6 +113,7 @@ in
       "azure-cli" # Microsoft Azure CLI (az); moved from formula to cask upstream
       "claude"
       "ghostty"
+      "google-gemini"
       "orbstack"
       "tailscale-app"
       "moonlight"
@@ -169,6 +170,7 @@ in
         # 3. 3D Fabrication, AI & Developer Tools (Farthest Right)
         "/Applications/BambuStudio.app"
         "/Applications/Claude.app"
+        "/Applications/Gemini.app"
         "/Applications/Antigravity.app"
         "/Applications/Visual Studio Code.app"
         "/Applications/Ghostty.app"
