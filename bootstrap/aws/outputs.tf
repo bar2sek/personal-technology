@@ -57,3 +57,13 @@ output "readonly_human_role_arn" {
   description = "Read-only role for day-to-day CLI and agent sessions -> ~/.aws/config [profile readonly] role_arn"
   value       = aws_iam_role.readonly_human.arn
 }
+
+output "monthly_budget_name" {
+  description = "Name of the AWS Budgets monthly cost guardrail"
+  value       = aws_budgets_budget.monthly_cost.name
+}
+
+output "cost_anomaly_monitor_arn" {
+  description = "ARN of the Cost Explorer dimensional service anomaly monitor"
+  value       = aws_ce_anomaly_monitor.services.arn
+}

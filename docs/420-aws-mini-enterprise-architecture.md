@@ -136,7 +136,7 @@ Each phase is a single checkpoint: review the Terraform `plan`, confirm cost imp
 
 | Phase | Scope | Monthly Cost | Status |
 |---|---|---|---|
-| **0** | **Cost Guardrails & Bootstrap Hygiene:** AWS Budgets ($5 / $10 / $15 actual + forecasted) + Cost Anomaly Detection; review `bootstrap/aws/` local state and retire leftover unused CDK bootstrap/OIDC resources ([[413-bedrock-ai-gateway-decommission|docs/413]]) | $0.00 | ⏳ Next |
+| **0** | **Cost Guardrails & Bootstrap Hygiene:** AWS Budgets ($5 / $10 / $15 actual + forecasted) + Cost Anomaly Detection ([[421-aws-lab-cost-guardrails|docs/421]]); review `bootstrap/aws/` local state and retire leftover unused CDK bootstrap/OIDC resources ([[413-bedrock-ai-gateway-decommission|docs/413]]) | $0.00 | 🔨 Step 0A ready to apply |
 | **1** | **Organizations, OUs, SCPs & IAM Identity Center:** Enable `aws_organizations_organization` (`feature_set = "ALL"`), build [[105-naming-conventions|docs/105]] OU tree, attach baseline SCPs (region lock to `us-east-2` + `us-east-1` global, deny member root login, deny leaving org / disabling CloudTrail, block expensive non-lab services in prod OUs), and stand up IAM Identity Center (`aws sso login`, replacing fragile passkey/browser `aws login`) | $0.00 | ⏳ |
 | **2** | **Control Tower Landing Zone v4.0:** Deploy `aws_controltower_landing_zone` (`version = "4.0"`) in `us-east-2` with Log Archive + Security Audit accounts, `centralizedLogging.enabled = true`, `config.enabled = false`, and baseline preventative/proactive controls. Observe real daily billing for 1 week before Phase 3 | ~$0.50–$1.50 | ⏳ |
 | **3** | **Account Factory for Terraform (AFT):** Gate on CT 4.0 compatibility check; provision `acct-aws-aft-mgmt-infra-prod-<root-id>` with `aft_enable_vpc = false`, GitHub CodeConnections integration, and AFT request/customization repositories | ~$1.00–$3.00 *(idle)* | ⏳ |
@@ -159,6 +159,7 @@ Each phase is a single checkpoint: review the Terraform `plan`, confirm cost imp
 
 ## 🔗 Related
 
+- [[421-aws-lab-cost-guardrails|421 - AWS Lab Cost Guardrails (Phase 0)]]
 - [[105-naming-conventions|105 - Global Resource Naming Conventions]]
 - [[404-aws-landing-zone-organizations-terraform|404 - AWS Multi-Account Landing Zone (Early Draft, Superseded)]]
 - [[405-aws-account-factory-terraform|405 - Automated AWS Account Provisioning (Early Draft, Superseded)]]

@@ -39,3 +39,15 @@ variable "alert_email" {
   type        = string
   sensitive   = true # personal data: keep it out of plan output and logs
 }
+
+variable "monthly_budget_usd" {
+  description = "Monthly AWS cost budget ceiling in USD (alerting baseline; stays within the 2 free budgets per account)."
+  type        = number
+  default     = 10
+}
+
+variable "anomaly_threshold_usd" {
+  description = "Minimum daily dollar impact (USD) required to trigger a Cost Anomaly Detection email alert."
+  type        = number
+  default     = 2
+}
