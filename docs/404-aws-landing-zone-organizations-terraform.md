@@ -1,5 +1,8 @@
 # AWS Multi-Account Landing Zone (Organizations, IAM Identity Center & Terraform)
 
+> [!NOTE] Superseded (2026-12-08)
+> This note was an early unapplied draft referencing Control Tower v3.2 and pre-cost-guardrail estimates. See [[420-aws-mini-enterprise-architecture|docs/420]] for the active AWS Mini Enterprise blueprint, Control Tower v4.0 low-cost design, and phased rollout.
+
 This guide details the enterprise multi-account AWS architecture, cost breakdown, and Terraform code to manage **AWS Organizations**, **AWS IAM Identity Center (SSO)**, and **AWS Control Tower**.
 
 ---

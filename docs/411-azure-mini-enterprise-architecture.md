@@ -90,6 +90,9 @@ graph TD
 
 *Decided 2026-11-09. Replaces the "migrate everything to Azure" plan in [[410-azure-cloud-and-ai-transformation-roadmap|docs/410]].*
 
+> [!NOTE] Update (2026-12-08): AWS-first pivot
+> New cloud foundation and learning work has shifted to AWS under a sub-$10/month home-prod baseline ([[420-aws-mini-enterprise-architecture|docs/420]]). The Azure Phase 0–1 estate below stays **parked as-is (~$0.05/month)**—clean, documented, and intact rather than torn down—while Phases 2–9 are paused.
+
 > [!IMPORTANT] The rule
 > 1. **What already runs in AWS stays in AWS.** It works, it's hardened and drilled, and it costs pennies. No migrations.
 > 2. **New work goes to the best product or the best price.** When the two clouds are roughly even, **Azure wins the tie**. AWS is the day job; Azure is the one to learn and enjoy in free time.

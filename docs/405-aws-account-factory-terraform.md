@@ -1,5 +1,8 @@
 # Automated AWS Account Provisioning via GitHub Actions ARC Runner & Terraform
 
+> [!NOTE] Superseded (2026-12-08)
+> This note was an early unapplied draft comparing AFT against ARC-based provisioning. See [[420-aws-mini-enterprise-architecture|docs/420]] for the active AWS Mini Enterprise blueprint, including the VPC-less AFT (`aft_enable_vpc = false`) cost analysis and fallback paths.
+
 This guide details the architecture, security configuration, and GitHub Actions workflow YAML to automatically provision new **AWS Accounts** using **Terraform** executing inside our self-hosted **Actions Runner Controller (ARC)** pods inside our cluster.
 
 ---
