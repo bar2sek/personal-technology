@@ -58,6 +58,7 @@ A production-grade, declarative hybrid multi-cloud Kubernetes infrastructure pow
 - [112 - Cluster Cold Stop & Start (Maintenance & Outages)](docs/112-cluster-cold-stop-start.md)
 - [113 - Headlamp: Read-Only Kubernetes Web UI](docs/113-headlamp-cluster-ui.md)
 - [114 - sm-node-01 SATA Fault: osd.6 Missing After the 2026-11-08 Restart](docs/114-sm-node-01-sata-fault-osd6.md)
+- [115 - Single-Node Consolidation: pc-node-04 (Ubuntu + Ansible + Docker Compose + AWS Hybrid)](docs/115-single-node-hybrid-consolidation.md)
 
 ### 🌐 Section 2: UniFi Networking & Infrastructure
 

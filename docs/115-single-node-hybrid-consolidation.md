@@ -1,0 +1,308 @@
+---
+title: "Single-Node Consolidation: pc-node-04 (Ubuntu + Ansible + Docker Compose + AWS Hybrid)"
+date: 2026-12-09
+tags:
+  - homelab/architecture
+  - homelab/power
+  - linux/ubuntu
+  - ansible
+  - docker
+  - storage/zfs
+  - aws/hybrid
+  - aws/ssm
+  - aws/iam-roles-anywhere
+status: in-progress
+aliases:
+  - "Single-Node Consolidation"
+  - "pc-node-04 Migration"
+  - "Ubuntu Docker AWS Hybrid"
+---
+
+# ⚡ Single-Node Consolidation: `pc-node-04` (Ubuntu + `cloud-init` + Ansible + Docker Compose + AWS Hybrid)
+
+> [!IMPORTANT]
+> **Status (`in-progress`, decided 2026-12-09):** The 5-node Talos + Rook-Ceph cluster remains live until Phase 0 backups and exports are verified complete. This document captures the target architecture, hardware reuse plan, AWS hybrid control-plane integration, and phased zero-data-loss cutover runbook to consolidate 24/7 home-prod workloads onto `pc-node-04` at **$0 new hardware spend**.
+
+---
+
+## 1. Overview & Measured Baseline (2026-12-09)
+
+While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live telemetry shows massive idle hardware overhead for actual household workloads (~$39/month continuous power draw for under 3 cores of work). Consolidating 24/7 services onto a single all-flash Linux host (`pc-node-04`) cuts ~240–255 W of continuous load, reduces the electric bill by ~$21–$23/month (~$250–$275/year), shrinks the continuous house base load for future solar and battery sizing (tracked in the home-projects solar-battery planning docs), and aligns daily operations directly with enterprise Linux and AWS hybrid patterns.
+
+### Measured Power Draw (24-Hour Telemetry, 2026-12-09)
+
+| Load Group | Source | 24h Average Draw | Est. Monthly Cost ($0.12/kWh) | Notes |
+| :--- | :--- | :---: | :---: | :--- |
+| **Furnace Room Breaker (Circuit 9)** | Refoss EM16P | **447 W** *(433–473 W)* | **~$39.00/mo** *(~$470/yr)* | ~326 kWh/month total on circuit |
+| `ups-01` (`ups-rack`) | NUT `ups_load` | 22.4% (~200 W of 900 W) | ~$17.50/mo | UniFi core, `omni-server`, `sm-node-02`, `sm-node-03` (`sm-node-01` already off) |
+| `ups-02` (`ups-storage`) | NUT `ups_load` | 15.1% (~136 W of 900 W) | ~$11.90/mo | `pc-node-04` (with 4 HDDs), `pc-node-05` (idle w/ RTX 4070 + 2 HDDs), rack fans |
+| Circuit / UPS Overhead | Remainder | ~110 W | ~$9.60/mo | Dual-UPS conversion/float losses + shared Furnace Room circuit loads |
+| **Target Post-Consolidation** | Projected | **~190–205 W** | **~$16–$18/mo** | Cuts ~240–255 W (~$21–$23/mo saved at **$0 hardware cost**) |
+
+### Measured Live Workload Utilization (All 4 Active Nodes)
+
+| Metric | Live Measured Total | Breakdown / Notes |
+| :--- | :---: | :--- |
+| **CPU** | **~2.75 cores** | `sm-node-03`: 1.38 · `sm-node-02`: 0.76 · `pc-node-04`: 0.45 · `pc-node-05`: 0.15 (gaming VM off) |
+| **Memory** | **~35.4 GiB** | Majority is Kubernetes + Rook-Ceph overhead; user apps require ~6–8 GiB |
+| **Storage (Ceph Logical)** | **~76.5 GiB** | ~235 GiB raw across 3× replication (plus unused capacity across 20 OSDs) |
+
+---
+
+## 2. Architecture Decisions & Trade-Offs
+
+### Hardware: Reuse `pc-node-04` As-Is ($0 Spend)
+
+- **Chosen (`pc-node-04`):** Existing rackmount chassis with AMD Ryzen 7 3800X (8C/16T), 64 GB DDR4 RAM, Dual 10G SFP+ (Intel X520), and ample internal 2.5"/3.5" drive bays. Removing its 4 old spinning HDDs (~20–25 W) leaves an all-flash host idling around **~45–60 W**.
+- **Why not buy new hardware?** A new low-power Intel mini-ITX build (~$700–$1,000) or 10G Mac Mini + Thunderbolt DAS (~$1,100–$1,500) idles around ~12–25 W. Saving that extra ~25–35 W only saves ~$2.50/month (~$30/year) — a **20–30 year payback** that cannot be justified, especially with elevated DDR5/LPDDR5X memory pricing. AMD Strix Halo boards (Framework Desktop Mainboard / Minisforum BD395i MAX) also charge a steep premium for local-AI iGPU/soldered memory while omitting native SATA bays.
+- **Preserved in-chassis upgrade paths (only if needed later):**
+  - **CPU/APU swap:** A used monolithic AM4 APU (e.g., Ryzen 5 5600G or 5700G, ~$90–$120) drops directly into the existing board later to shave ~15 W off Zen 2 chiplet idle and add an iGPU.
+  - **Frigate accelerator:** A low-profile Intel Arc A310 (~$100, see [[507-frigate-nvr-cameras|docs/507]]) fits a free PCIe slot if camera count outgrows CPU OpenVINO detection/decoding.
+  - **Bulk storage:** Open 3.5" bays remain ready for 1–2 existing 4TB IronWolf HDDs only if Frigate grows into multi-camera 24/7 continuous recording.
+
+### Disposition of Existing Fleet
+
+| Asset | Disposition | Power Saved |
+| :--- | :--- | :--- |
+| `sm-node-01`, `sm-node-02`, `sm-node-03` | Powered off and shelved intact (not sold; kept as cold reserve) | ~100–120 W |
+| `omni-server` (Dell OptiPlex Micro) | Powered off and shelved (Omni/Dex no longer needed; NUT moves to `pc-node-04`) | ~10–15 W |
+| `ups-storage` (`ups-02`) | Powered off; single `ups-rack` (`ups-01`) easily covers `pc-node-04` + UniFi core | ~15–20 W |
+| 2nd `USW-Aggregation` switch | Powered off and kept as spare (single `USW-Aggregation` handles UDM-Pro + `pc-node-04` 10G) | ~10–15 W |
+| `pc-node-04` old HDDs (3TB, 2TB, 2× 1TB) | Unplugged and shelved intact | ~20–25 W |
+| `pc-node-05` (Ryzen 7600 + RTX 4070) | Leaves the 24/7 cluster permanently; reclaimed as an on-demand bare-metal desktop gaming PC | ~60–75 W |
+
+### Host OS & Container Runtime: Ubuntu Server LTS + `cloud-init` + Ansible + Docker Compose
+
+- **Why Ubuntu + `cloud-init` + Ansible + Docker Compose:** Maximum enterprise/career alignment, fully declarative configuration in Git, native ZFS support, and zero VM overhead on Linux.
+- **Why Docker Compose works here without the overhead seen on macOS:** On macOS, Docker requires booting a hidden Linux VM (hypervisor memory reservation, virtual disk, file-sharing translation), which is why `nix-darwin` + `home-manager` remains the cleaner choice for the Mac workstation. On Linux, containers are native kernel-isolated processes (namespaces/cgroups) with virtually zero CPU or RAM overhead.
+- **Alternatives evaluated and set aside:**
+  - **Talos + Rook-Ceph:** Unnecessary complexity and resource overhead on a single node when Kubernetes is not part of day-to-day career work.
+  - **Proxmox VE:** Useful for multi-OS VMs and UI snapshots, but adds an extra hypervisor layer and lacks clean end-to-end declarativeness when every workload is a container.
+  - **Home Assistant OS (HAOS):** Adds the Supervisor/Add-on store, where every add-on is just a Docker container underneath. Keeping Home Assistant containerized in Compose keeps companion services (MQTT, Zigbee2MQTT, `ha-mcp`) declarative in Git.
+  - **NixOS:** Shares ~85% of the `nix-darwin` mental model, but sees almost no enterprise adoption compared to Ubuntu/Debian + Ansible + Docker Compose.
+  - **Universal Blue `uCore` / Fedora CoreOS (`bootc`):** Strong atomic/immutable container host with built-in ZFS, kept as a viable future alternative if host maintenance ever feels burdensome.
+- **Mitigating the loss of an atomic rootfs (`apt` vs. Talos):** Keep the Ubuntu host strictly minimal — **zero applications installed directly on the host**. Only Docker Engine, ZFS, `amazon-ssm-agent`, and NUT run on bare metal, patched automatically via `unattended-upgrades` and audited/scheduled via **AWS SSM Patch Manager**.
+
+---
+
+## 3. Target Architecture
+
+```mermaid
+graph TD
+    subgraph LAN["Home Network & Power (Single UPS + Single 10G Switch)"]
+        UDMP["UDM-Pro Gateway (Router / DHCP / DNS / VLANs)"]
+        AGG["Single USW-Aggregation (10G SFP+ Core)"]
+        SW1G["USW-24-G2 (1G LAN / IoT / Cameras)"]
+        UPS1["Primary Rack UPS (ups-rack · 1500VA/900W)"]
+        GARAGE["Garage Synology DS713+ (Tier 3 Local Backups + Time Machine)"]
+    end
+
+    subgraph HOST["pc-node-04 (Ubuntu Server LTS · Ryzen 7 3800X · 64GB DDR4 · All-Flash)"]
+        OS["Minimal Host (cloud-init + Ansible + unattended-upgrades + SSM Agent + NUT)"]
+        ZFS["ZFS Pool: tank (4x 2TB Crucial MX500 All-Flash + sanoid snapshots)"]
+        DOCKER["Docker Compose Stack (HA, Immich, Actual, Authentik, Grafana/Prom, ntfy, Frigate, CUPS, TeslaMate)"]
+        NET["Tailscale + Cloudflared Tunnel"]
+        OS --- ZFS
+        OS --- DOCKER
+        OS --- NET
+    end
+
+    subgraph AWS_PROD["AWS: acct-aws-homelab-prod (< $10/mo Baseline)"]
+        SSM["AWS SSM Hybrid Activation (Session Mgr · Patch Mgr · Parameter Store)"]
+        RA["IAM Roles Anywhere (Local CA Trust Anchor -> Short-Lived STS)"]
+        S3["Object-Locked S3 Backups + Immich Deep Archive"]
+        GHA["GitHub Actions OIDC -> ssm:SendCommand (Zero Inbound Ports)"]
+        WATCH["EventBridge + Lambda + SNS (Off-Prem Watchdog)"]
+    end
+
+    subgraph AWS_SBX["AWS: acct-aws-sandbox-lab (On-Demand · $0 Idle)"]
+        LAB["Disposable Terraform Labs (Site-to-Site VPN · TGW · Route 53 Resolver)"]
+    end
+
+    UPS1 -->|"AC Power + USB Telemetry"| HOST
+    UDMP --- AGG
+    AGG -->|"10G SFP+ DAC"| HOST
+    AGG --- SW1G
+    SW1G --- GARAGE
+    HOST -->|"Nightly restic / pg_dump"| GARAGE
+    HOST <-->|"No Inbound Ports"| SSM
+    HOST -->|"X.509 Auth -> Temp STS"| RA
+    RA --> S3
+    GHA -->|"CI/CD Deploy"| SSM
+    HOST -.->|"Heartbeat"| WATCH
+    UDMP -.->|"Disposable Lab Sessions Only"| LAB
+```
+
+---
+
+## 4. Hardware, Storage (All-Flash ZFS) & Rack Cabling Plan
+
+### Drive Allocation
+
+| Role | Hardware | Details & Notes |
+| :--- | :--- | :--- |
+| **OS & Container Engine** | 1× **1TB Crucial P3 Plus NVMe** *(already in `pc-node-04`)* | Ubuntu Server LTS root (`/`), `/var/lib/docker`, swap/logs. *(Optional: mirror later with a 2nd spare NVMe from parked nodes.)* |
+| **All-Flash Data Pool (`tank`)** | **4× 2TB Crucial MX500 SATA SSDs** *(3 in `pc-node-04` + 1 pulled from parked `sm-node-01`/`02`)* | Verify SMART health before adding the 4th MX500; avoid reusing any suspect SATA cable from `sm-node-01` ([[114-sm-node-01-sata-fault-osd6\|docs/114]]). |
+| **Removed & Shelved** | 4× old HDDs (3TB, 2TB, 2× 1TB) + 80GB Intel 320 boot SSD + 2× Intel 335 spares | Unplugged from `pc-node-04` to eliminate ~20–25 W spinning draw and keep Talos disks untouched for cold rollback. |
+
+> [!WARNING] Ceph BlueStore Label Hygiene Before `zpool create`
+> Per [[110-ephemeral-var-migration|docs/110]], Ceph Squid writes backup BlueStore labels at 1, 10, 100, and 1000 GiB offsets. Run `wipefs -a` (and `blkdiscard` on SSDs / zero offsets if needed) on each MX500 before creating the ZFS pool so stale Ceph signatures cannot interfere with partitioning or device discovery.
+
+### ZFS Pool Topology Options (4× 2TB MX500)
+
+| Topology | Usable Capacity | Fault Tolerance | Trade-Off |
+| :--- | :---: | :--- | :--- |
+| **RAIDZ1 (4-wide)** *(Recommended)* | **~5.5 TB** | Any 1 drive | Maximum all-flash capacity for Immich + Frigate + apps; plenty of IOPS on SSDs. |
+| **Striped 2-Way Mirrors (2×2)** | **~3.6 TB** | 1 drive per vdev | Highest random write IOPS and fastest rebuilds; easy 2-drive expansion later. |
+
+### ZFS Dataset Layout & Sizing Justification
+
+- **Datasets under `tank`:** `compression=lz4`, `atime=off`, automated hourly/daily/monthly local snapshots via `sanoid`:
+  - `tank/apps/home-assistant`
+  - `tank/apps/immich` *(library + postgres + thumbnails)*
+  - `tank/apps/actual-budget`
+  - `tank/apps/authentik`
+  - `tank/apps/monitoring` *(Prometheus TSDB + Grafana + Alertmanager)*
+  - `tank/apps/ntfy`
+  - `tank/apps/frigate` *(clips/recordings; `recordsize=1M`)*
+  - `tank/apps/cups`
+  - `tank/apps/teslamate`
+  - `tank/backups` *(local staging before Synology/S3 sync)*
+- **Why all-flash is more than enough today:**
+  - **Immich:** Real photo library is ~25 GB ([[504-immich-photo-backup|docs/504]]) — negligible on a 3.6–5.5 TB flash pool.
+  - **Frigate:** ~130 GB for 1 camera or ~775 GB for 6 cameras at 3d continuous / 7d motion / 30d alerts ([[507-frigate-nvr-cameras|docs/507]]). Using motion/object-only recording cuts SSD writes by ~90%, and spread across 4× MX500s (700 TBW rated each = 2,800 TBW combined), flash endurance is not a near-term bottleneck. Add a single 4TB IronWolf (~5–6 W) only if 6+ cameras ever run 24/7 continuous recording with multi-week retention.
+
+### Rack Power & Network Cabling Changes
+
+1. Plug `pc-node-04` AC power into `ups-rack` (`ups-01`) and retire `ups-storage` (`ups-02`).
+2. Move the `ups-rack` USB cable from `omni-server` directly to a USB port on `pc-node-04` so NUT (`upsd`) runs directly on the single host.
+3. Connect `pc-node-04`'s Intel X520 10G SFP+ port to the single active `USW-Aggregation` via DAC (with appropriate VLAN tagging for LAN/IoT/Camera access).
+
+---
+
+## 5. AWS Hybrid Integration Architecture (Low/Zero Incremental Cost)
+
+This design integrates directly with the AWS Mini Enterprise foundation in [[420-aws-mini-enterprise-architecture|docs/420]] and stays inside the **< $10/month** cost guardrails in [[421-aws-lab-cost-guardrails|docs/421]].
+
+| Hybrid Capability | AWS & On-Prem Components | Est. Monthly Cost | Enterprise Pattern Practiced |
+| :--- | :--- | :---: | :--- |
+| **1. Hybrid Server Management** | **AWS SSM Hybrid Activation** (`amazon-ssm-agent` on `pc-node-04` registered as `mi-*` in `acct-aws-homelab-prod`): Session Manager (CloudTrail-audited shell with zero open SSH ports), Patch Manager + Inventory, SSM Parameter Store (Standard tier with `alias/aws/ssm`) | **$0/mo base** *(June 2026 removed paid Advanced Instances fee; pennies pay-as-you-go for active sessions/commands; Standard Parameter Store is free)* | Managing on-prem Linux fleets alongside EC2 using a unified AWS control plane and runtime secrets injection |
+| **2. Keyless Cloud Auth** | **AWS IAM Roles Anywhere**: Local OpenSSL / `step-ca` X.509 CA uploaded as Trust Anchor; `aws_signing_helper` mints temporary STS credentials for `pc-node-04` | **$0.00/mo** *(avoids AWS Private CA's $50–$400/mo fee)* | Eliminating all long-lived static IAM user keys on on-prem servers ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 5) |
+| **3. Encrypted Off-Site DR** | **Object-Locked S3 + Immich Deep Archive**: Nightly `restic` / `pg_dump` encrypted with `age` to S3 + monthly Immich Deep Archive tarballs ([[504-immich-photo-backup\|docs/504]]) | **~$0.50–$2.00/mo** *(already budgeted)* | Immutable ransomware-resilient cloud backups with Governance/Compliance Object Lock |
+| **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`**: Merged PRs assume scoped AWS OIDC role → trigger `ssm:SendCommand` on `pc-node-04` → `git pull` + Ansible + `docker compose up -d` | **$0.00/mo** | Secure CI/CD push to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
+| **5. Off-Prem Watchdog & Logs** | **CloudWatch Logs** (`auth.log`, NUT UPS events, backup logs, 14-day retention) + **EventBridge / Lambda / SNS** dead-man's switch | **$0.00–$0.50/mo** *(within 5 GB/mo CW free tier)* | Out-of-band alerting when house power or internet drops and local `ntfy`/Alertmanager cannot send |
+| **6. Hybrid Networking** | **Tailscale** for 24/7 private access; **Site-to-Site IPsec/BGP VPN (UDM-Pro ↔ TGW) + Route 53 Resolver** strictly in disposable `acct-aws-sandbox-lab` roots | **$0.00/mo idle** *(< $1/session when spun up & destroyed same day)* | Enterprise hybrid DNS and BGP routing without paying ~$32–$36/mo idle NAT/TGW fees ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 6) |
+
+---
+
+## 6. Proposed Declarative Repository Layout
+
+All host provisioning, configuration management, container stacks, and cloud infrastructure stay codified under `personal-technology`:
+
+```text
+personal-technology/
+├── host/
+│   ├── cloud-init/
+│   │   ├── user-data.example.yaml     # Ubuntu autoinstall template (ZFS tools, SSH key, minimal pkgs)
+│   │   └── meta-data
+│   ├── ansible/
+│   │   ├── inventory.ini
+│   │   ├── playbook.yml               # Idempotent host baseline (UFW, unattended-upgrades, Docker, ZFS, sanoid, NUT, SSM, Roles Anywhere)
+│   │   └── roles/
+│   └── compose/
+│       ├── core/                      # Reverse proxy, Tailscale, Cloudflared, NUT exporter
+│       ├── monitoring/                # Prometheus, Grafana, Alertmanager, ntfy, cAdvisor
+│       ├── home-automation/           # Home Assistant, ha-mcp, (future: Mosquitto, Zigbee2MQTT)
+│       ├── media-photos/              # Immich (server, ML, postgres, valkey), Frigate
+│       └── apps/                      # Actual Budget, Authentik, CUPS AirPrint, TeslaMate
+├── bootstrap/
+│   ├── aws/                           # Phase 0 Budgets, Anomaly Detection, S3 backups, OIDC (docs/421)
+│   ├── aws_organization/              # Orgs, OUs, SCPs, IAM Identity Center, Control Tower (docs/420)
+│   └── aws_aft/                       # Account Factory for Terraform (docs/420)
+└── terraform/
+    └── unifi/                         # UniFi VLANs, DHCP, firewall rules
+```
+
+*(Never commit plaintext `.env` files, private X.509 keys, or secrets to Git — render runtime secrets from AWS SSM Parameter Store or local encrypted stores excluded via `.gitignore`.)*
+
+---
+
+## 7. Phased Migration & Cutover Runbook (Zero Data Loss)
+
+### Phase 0 — Pre-Shutdown Backups & Verification *(CRITICAL)*
+
+> [!CAUTION]
+> **Immich has NO automated backup CronJob yet** ([[504-immich-photo-backup|docs/504]] Phase 4 is unbuilt). Do **not** power down the Talos cluster until `immich-library` and `immich-postgres` are manually exported, verified, and stored off-cluster (Synology NAS + workstation/staging drive).
+
+1. **Verify all 8 existing CronJobs have fresh successful runs:**
+   - `backups/backup-cluster-state` & `backup-cluster-state-nas`
+   - `backups/backup-postgres-databases` & `backup-postgres-databases-nas`
+   - `finance/backup-actual-budget` & `backup-actual-budget-nas`
+   - `home-automation/backup-home-assistant` & `backup-home-assistant-nas`
+2. **Export unbacked / manual state off-cluster:**
+   - **Immich:** `pg_dump` `immich-postgres` and archive/rsync `/usr/src/app/upload` (`immich-library` PVC) to the Synology NAS (`10.0.1.223`).
+   - **Monitoring / `ntfy` / CUPS:** Export Grafana dashboard JSONs (already in Git under `kubernetes/infrastructure/monitoring/dashboards/`), `ntfy` auth/cache DB if desired, and CUPS printer definitions (`/etc/cups/printers.conf`).
+3. **Run a restore verification drill:** Confirm access to the offline `age` key/passphrase and test-decrypt one NAS archive before touching cluster power.
+4. **Confirm network independence:** Verify UDM-Pro DHCP, DNS, and Cloudflare/WAN routing have zero dependency on any in-cluster pod.
+
+### Phase 1 — Clean Cluster Shutdown & Hardware Prep
+
+1. Run `just lab-down` ([[112-cluster-cold-stop-start|docs/112]]) so all Talos/Ceph disks stay cleanly frozen as an instant cold-rollback snapshot.
+2. Power off `omni-server`, `ups-storage`, and the second `USW-Aggregation` switch.
+3. Read the Refoss `Furnace Room (9)` wattage with all compute off to record the true network-only baseline.
+4. Re-cable `pc-node-04` power onto `ups-rack` (`ups-01`), move the `ups-rack` USB cable to `pc-node-04`, unplug `pc-node-04`'s 4 old spinning HDDs (leave labeled & shelved), and install a 4th Crucial MX500 2TB SSD (SMART-verified) if building a 4-wide ZFS pool.
+
+### Phase 2 — Ubuntu Server LTS (`cloud-init`) + ZFS Bootstrap
+
+1. Boot Ubuntu Server 24.04 LTS (or current LTS) with autoinstall `cloud-init` targeting the **1TB Crucial P3 Plus NVMe**.
+2. Inspect block devices (`lsblk -o NAME,SIZE,MODEL,SERIAL,WWN`), verify none of the shelved disks are attached, and wipe stale Ceph BlueStore labels on the 4× MX500s (`wipefs -a` / `blkdiscard`).
+3. Create ZFS pool `tank` (4× MX500 RAIDZ1 or striped mirrors) using `/dev/disk/by-id/...` names, create datasets under `tank/apps/*` and `tank/backups`, and enable `sanoid` snapshots.
+
+### Phase 3 — Ansible Host Baseline & Platform Services
+
+1. Run the Ansible baseline playbook against `pc-node-04`:
+   - UFW firewall, SSH key-only auth, `unattended-upgrades`, time sync.
+   - Docker Engine + Compose plugin (with Docker data-root configured cleanly and log rotation capped).
+   - NUT (`upsd` + `upsmon`) connected to `ups-rack` via USB for graceful low-battery shutdown.
+   - Tailscale + `cloudflared` tunnel + reverse proxy.
+   - Nightly `restic` / `pg_dump` backup timers targeting Garage Synology NAS (`10.0.1.223`) and AWS S3.
+
+### Phase 4 — Stateful App Cutover & Verification (One Stack at a Time)
+
+Bring services up sequentially, restoring data from Phase 0 exports and verifying health at each step:
+
+1. **Home Assistant + `ha-mcp`:** Restore `/config`, verify Refoss EM16P/EM06P local RPC polling and Lennox S40 integration.
+2. **Actual Budget:** Restore budget files and verify sync.
+3. **Authentik:** Restore Postgres DB + secret key, verify OIDC apps.
+4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify phone alert delivery via `ntfy` and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
+5. **Immich:** Restore `immich-library` + `immich-postgres`, verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4).
+6. **CUPS AirPrint:** Restore printer config and test print from iOS/macOS.
+7. **Frigate & TeslaMate:** Deploy when ready ([[507-frigate-nvr-cameras|docs/507]]).
+
+### Phase 5 — AWS Hybrid Integration
+
+1. Finish [[420-aws-mini-enterprise-architecture|docs/420]] Phases 0–4 (`acct-aws-homelab-prod` under the $10/month budget in [[421-aws-lab-cost-guardrails|docs/421]]).
+2. Register `pc-node-04` with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` via `aws sso login`, and configure Patch Manager baseline + Parameter Store secrets.
+3. Deploy local X.509 CA + **IAM Roles Anywhere** Trust Anchor, migrate S3 backup jobs off static IAM keys (`aws_signing_helper`), and wire **GitHub Actions OIDC → `ssm:SendCommand`** deployment.
+4. Add the lightweight EventBridge/Lambda/SNS off-prem dead-man's switch.
+
+### Phase 6 — Reclaim `pc-node-05` as Standalone Gaming Desktop
+
+1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs and 1TB Crucial P3 Ceph NVMe (label and shelve as spare capacity).
+2. Keep its 1TB Sabrent Rocket NVMe (and 240GB Kingston SATA SSD if desired) for bare-metal Bazzite / Windows gaming with the RTX 4070, powered on only when gaming.
+
+---
+
+## 8. Related Documents
+
+- [[101-hardware-inventory|101 - Hardware Inventory & Cluster Roles]]
+- [[109-ups-power-monitoring-nut|109 - Phase 4: UPS Power Resiliency & NUT Monitoring]]
+- [[110-ephemeral-var-migration|110 - /var Migration & Storage Reshuffle]] *(Ceph label wipe cautions)*
+- [[112-cluster-cold-stop-start|112 - Cluster Cold Stop & Start (`lab-down` / `lab-up`)]]
+- [[114-sm-node-01-sata-fault-osd6|114 - sm-node-01 SATA Fault (`osd.6`)]]
+- [[307-garage-synology-dr-time-machine|307 - Garage Synology NAS: Tier-3 Local DR & Time Machine]]
+- [[420-aws-mini-enterprise-architecture|420 - AWS Mini Enterprise: Low-Cost Control Tower & AFT Architecture]]
+- [[421-aws-lab-cost-guardrails|421 - AWS Lab Cost Guardrails (Phase 0)]]
+- [[504-immich-photo-backup|504 - Immich: Owned Photo Library]]
+- [[505-home-assistant-smart-home|505 - Home Assistant Smart Home Platform]]
+- [[507-frigate-nvr-cameras|507 - Frigate NVR: Local Cameras & Object Detection]]
