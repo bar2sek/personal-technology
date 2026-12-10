@@ -21,7 +21,7 @@ aliases:
 # ⚡ Single-Node Consolidation: `pc-node-04` (Ubuntu + `cloud-init` + Ansible + Docker Compose + AWS Hybrid)
 
 > [!IMPORTANT]
-> **Status (`in-progress`, decided 2026-12-09):** The 5-node Talos + Rook-Ceph cluster remains live until Phase 0 backups and exports are verified complete. This document captures the target architecture, hardware reuse plan, AWS hybrid control-plane integration, and phased zero-data-loss cutover runbook to consolidate 24/7 home-prod workloads onto `pc-node-04` at **$0 new hardware spend**.
+> **Status (`in-progress`, decided 2026-12-09, cutover sequence updated 2026-12-10):** The remaining Talos nodes (`sm-node-02`, `sm-node-03`, `pc-node-05`) stay live while `pc-node-04` is rebuilt in parallel so **Home Assistant keeps collecting Refoss + Lennox S40 energy telemetry continuously** (~2–5 minute cutover gap). Legacy cluster decommission happens only after `pc-node-04` cutover and backups are verified complete, at **$0 new hardware spend**.
 
 ---
 
@@ -148,7 +148,7 @@ graph TD
 | Role | Hardware | Details & Notes |
 | :--- | :--- | :--- |
 | **OS & Container Engine** | 1× **1TB Crucial P3 Plus NVMe** *(already in `pc-node-04`)* | Ubuntu Server LTS root (`/`), `/var/lib/docker`, swap/logs. *(Optional: mirror later with a 2nd spare NVMe from parked nodes.)* |
-| **All-Flash Data Pool (`tank`)** | **4× 2TB Crucial MX500 SATA SSDs** *(3 in `pc-node-04` + 1 pulled from parked `sm-node-01`/`02`)* | Verify SMART health before adding the 4th MX500; avoid reusing any suspect SATA cable from `sm-node-01` ([[114-sm-node-01-sata-fault-osd6\|docs/114]]). |
+| **All-Flash Data Pool (`tank`)** | **4× 2TB Crucial MX500 SATA SSDs** *(3 in `pc-node-04` + 1 pulled from already-parked `sm-node-01`)* | Pull the 4th MX500 from already-parked `sm-node-01` (not `sm-node-02`, which stays live serving Ceph during the parallel build). Verify SMART health before adding it, and avoid reusing any suspect SATA cable from `sm-node-01` ([[114-sm-node-01-sata-fault-osd6\|docs/114]]). |
 | **Removed & Shelved** | 4× old HDDs (3TB, 2TB, 2× 1TB) + 80GB Intel 320 boot SSD + 2× Intel 335 spares | Unplugged from `pc-node-04` to eliminate ~20–25 W spinning draw and keep Talos disks untouched for cold rollback. |
 
 > [!WARNING] Ceph BlueStore Label Hygiene Before `zpool create`
@@ -179,8 +179,11 @@ graph TD
 
 ### Rack Power & Network Cabling Changes
 
-1. Plug `pc-node-04` AC power into `ups-rack` (`ups-01`) and retire `ups-storage` (`ups-02`).
-2. Move the `ups-rack` USB cable from `omni-server` directly to a USB port on `pc-node-04` so NUT (`upsd`) runs directly on the single host.
+> [!NOTE] Cabling Timing (Parallel Build vs. Final Cutover)
+> During the parallel build (Phases 1–4), `pc-node-04` stays plugged into `ups-storage` (`ups-02`) and `omni-server` keeps monitoring `ups-rack` (`ups-01`) so the live cluster (`sm-node-02`/`03`) is untouched. Moving `pc-node-04` AC power and the `ups-rack` USB cable onto `ups-rack` happens together in **Phase 5 (Post-Cutover Decommission)** as a single ~2-minute re-cable after all apps are verified live on `pc-node-04`.
+
+1. Plug `pc-node-04` AC power into `ups-rack` (`ups-01`) and retire `ups-storage` (`ups-02`) *(Phase 5)*.
+2. Move the `ups-rack` USB cable from `omni-server` directly to a USB port on `pc-node-04` so NUT (`upsd`) runs directly on the single host *(Phase 5)*.
 3. Connect `pc-node-04`'s Intel X520 10G SFP+ port to the single active `USW-Aggregation` via DAC (with appropriate VLAN tagging for LAN/IoT/Camera access).
 
 ---
@@ -232,12 +235,12 @@ personal-technology/
 
 ---
 
-## 7. Phased Migration & Cutover Runbook (Zero Data Loss)
+## 7. Phased Migration & Cutover Runbook (Zero Data Loss, Near-Zero HA Downtime)
 
-### Phase 0 — Pre-Shutdown Backups & Verification *(CRITICAL)*
+### Phase 0 — Pre-Migration Backups & Verification *(CRITICAL)*
 
 > [!CAUTION]
-> **Immich has NO automated backup CronJob yet** ([[504-immich-photo-backup|docs/504]] Phase 4 is unbuilt). Do **not** power down the Talos cluster until `immich-library` and `immich-postgres` are manually exported, verified, and stored off-cluster (Synology NAS + workstation/staging drive).
+> **Complete Phase 0 *before* isolating `pc-node-04`.** Once `pc-node-04` leaves the cluster, Ceph `builtin-ssd-pool` (`size: 3`, `min_size: 2`) runs `active+degraded` across the 2 remaining SSD hosts (`sm-node-02` and `sm-node-03`) with zero additional host fault tolerance during the parallel build window. Additionally, **Immich has NO automated backup CronJob yet** ([[504-immich-photo-backup|docs/504]] Phase 4 is unbuilt) — verify all exports off-cluster before touching any node.
 
 1. **Verify all 8 existing CronJobs have fresh successful runs:**
    - `backups/backup-cluster-state` & `backup-cluster-state-nas`
@@ -247,17 +250,27 @@ personal-technology/
 2. **Export unbacked / manual state off-cluster:**
    - **Immich:** `pg_dump` `immich-postgres` and archive/rsync `/usr/src/app/upload` (`immich-library` PVC) to the Synology NAS (`10.0.1.223`).
    - **Monitoring / `ntfy` / CUPS:** Export Grafana dashboard JSONs (already in Git under `kubernetes/infrastructure/monitoring/dashboards/`), `ntfy` auth/cache DB if desired, and CUPS printer definitions (`/etc/cups/printers.conf`).
-3. **Run a restore verification drill:** Confirm access to the offline `age` key/passphrase and test-decrypt one NAS archive before touching cluster power.
+3. **Run a restore verification drill:** Confirm access to the offline `age` key/passphrase and test-decrypt one NAS archive before touching node power.
 4. **Confirm network independence:** Verify UDM-Pro DHCP, DNS, and Cloudflare/WAN routing have zero dependency on any in-cluster pod.
 
-### Phase 1 — Clean Cluster Shutdown & Hardware Prep
+### Phase 1 — Isolate `pc-node-04` While Keeping HA Live (Parallel Build Prep)
 
-1. Run `just lab-down` ([[112-cluster-cold-stop-start|docs/112]]) so all Talos/Ceph disks stay cleanly frozen as an instant cold-rollback snapshot.
-2. Power off `omni-server`, `ups-storage`, and the second `USW-Aggregation` switch.
-3. Read the Refoss `Furnace Room (9)` wattage with all compute off to record the true network-only baseline.
-4. Re-cable `pc-node-04` power onto `ups-rack` (`ups-01`), move the `ups-rack` USB cable to `pc-node-04`, unplug `pc-node-04`'s 4 old spinning HDDs (leave labeled & shelved), and install a 4th Crucial MX500 2TB SSD (SMART-verified) if building a 4-wide ZFS pool.
+1. **Verify control-plane & Ceph survivability before touching `pc-node-04`:**
+   - Confirm `sm-node-02` and `sm-node-03` are `Ready` (`pc-node-04` is a worker-only node, so `sm-node-02` + `sm-node-03` retain 2/3 `etcd` quorum).
+   - Confirm at least 2 of 3 Ceph MONs are scheduled off `pc-node-04` (on `sm-node-02`, `sm-node-03`, or `pc-node-05`).
+   - Confirm `builtin-ssd-pool` is `HEALTH_OK` so `sm-node-02` + `sm-node-03` satisfy `min_size: 2` while `pc-node-04` is out.
+2. **Prevent Ceph rebalance churn and drain `pc-node-04`:**
+   - In the Rook Ceph toolbox, set `ceph osd set noout` so Ceph does not backfill `pc-node-04`'s OSDs onto the remaining nodes.
+   - Run `kubectl cordon pc-node-04` and `kubectl drain pc-node-04 --ignore-daemonsets --delete-emptydir-data`.
+   - Confirm Home Assistant is `Running` on `sm-node-02` or `sm-node-03` and still polling Refoss EM16P/EM06P + Lennox S40.
+3. **Power off *only* `pc-node-04` and prep drives:**
+   - Leave `sm-node-02`, `sm-node-03`, `pc-node-05`, `omni-server`, and `ups-storage` running.
+   - Leave `pc-node-04` plugged into `ups-storage` for now, unplug its 4 old spinning HDDs and 80GB Intel 320 Talos boot SSD (label and shelve intact as cold rollback), and install the 4th SMART-verified 2TB Crucial MX500 pulled from already-parked `sm-node-01`.
+4. **Expected cluster state during Phases 2–4:** Ceph will report `HEALTH_WARN` (`noout` flag set + degraded PGs on 2/3 replicas) while continuing to serve normal read/write I/O for Home Assistant and all live cluster workloads.
 
-### Phase 2 — Ubuntu Server LTS (`cloud-init`) + ZFS Bootstrap
+### Phase 2 — Ubuntu Server LTS (`cloud-init`) + ZFS Bootstrap on `pc-node-04`
+
+*(Home Assistant stays online on the Talos cluster throughout this phase.)*
 
 1. Boot Ubuntu Server 24.04 LTS (or current LTS) with autoinstall `cloud-init` targeting the **1TB Crucial P3 Plus NVMe**.
 2. Inspect block devices (`lsblk -o NAME,SIZE,MODEL,SERIAL,WWN`), verify none of the shelved disks are attached, and wipe stale Ceph BlueStore labels on the 4× MX500s (`wipefs -a` / `blkdiscard`).
@@ -268,30 +281,41 @@ personal-technology/
 1. Run the Ansible baseline playbook against `pc-node-04`:
    - UFW firewall, SSH key-only auth, `unattended-upgrades`, time sync.
    - Docker Engine + Compose plugin (with Docker data-root configured cleanly and log rotation capped).
-   - NUT (`upsd` + `upsmon`) connected to `ups-rack` via USB for graceful low-battery shutdown.
-   - Tailscale + `cloudflared` tunnel + reverse proxy.
+   - NUT (`upsd` + `upsmon`) installed and pre-configured for `ups-rack` (physical USB cable moves in Phase 5, so `omni-server` continues monitoring `ups-rack` until decommission).
+   - Tailscale + `cloudflared` tunnel + reverse proxy staged and tested over LAN/Tailscale before cutting over live hostnames from Kubernetes.
    - Nightly `restic` / `pg_dump` backup timers targeting Garage Synology NAS (`10.0.1.223`) and AWS S3.
 
-### Phase 4 — Stateful App Cutover & Verification (One Stack at a Time)
+### Phase 4 — Stateful App Cutover & Verification (One Stack at a Time, ~2–5 Min HA Gap)
 
-Bring services up sequentially, restoring data from Phase 0 exports and verifying health at each step:
+Bring services up sequentially on `pc-node-04`, cutting over state from the live cluster and verifying health at each step:
 
-1. **Home Assistant + `ha-mcp`:** Restore `/config`, verify Refoss EM16P/EM06P local RPC polling and Lennox S40 integration.
-2. **Actual Budget:** Restore budget files and verify sync.
+1. **Home Assistant + `ha-mcp` (~2–5 minute downtime):**
+   - Pre-pull container images and stage the Compose stack on `pc-node-04` (stopped).
+   - Scale down `home-assistant` and `ha-mcp` in Kubernetes (`replicas=0`) so SQLite flushes its `-wal` cleanly with zero torn writes.
+   - Copy the live `/config` directory (including `home-assistant_v2.db` up to the current minute) straight into `tank/apps/home-assistant`.
+   - Start the Compose stack on `pc-node-04`, switch its LAN/proxy/Cloudflare route, and verify Refoss EM16P/EM06P local RPC polling, Lennox S40 integration, and Energy dashboard continuity.
+2. **Actual Budget:** Scale down in Kubernetes, sync/restore budget files, start in Compose, and verify sync.
 3. **Direct Entra ID OIDC (`bootstrap/azure/entra.tf`):** Add Entra ID app registrations for Grafana and Immich (reusing the zero-downtime secret rotation ring in [[415-entra-client-secret-rotation|docs/415]]). Do not migrate Authentik.
-4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana, verify phone alert delivery via `ntfy`, and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
-5. **Immich:** Restore `immich-library` + `immich-postgres`, switch Immich OAuth to direct Entra ID OIDC (web + iOS `app.immich:///oauth-callback`), verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4). Once Grafana and Immich direct Entra OIDC logins are verified, retire the legacy Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
+4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana and phone alert delivery via `ntfy` (final 24h post-consolidation wattage verification happens after Phase 5 powers off the legacy nodes).
+5. **Immich:** Scale down Kubernetes Immich before taking a final `pg_dump` + rsync delta of `immich-library` so no recent uploads are missed, restore into `tank/apps/immich`, switch Immich OAuth to direct Entra ID OIDC (web + iOS `app.immich:///oauth-callback`), verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4). Once Grafana and Immich direct Entra OIDC logins are verified, retire the legacy Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
 6. **CUPS AirPrint:** Restore printer config and test print from iOS/macOS.
 7. **Frigate & TeslaMate:** Deploy when ready ([[507-frigate-nvr-cameras|docs/507]]).
 
-### Phase 5 — AWS Hybrid Integration
+### Phase 5 — Decommission Legacy Cluster & Rack Re-Cabling (Post-Cutover)
+
+1. Once all 24/7 workloads (especially Home Assistant, Immich, Actual Budget, and Monitoring) are verified healthy on `pc-node-04` with automated NAS + S3 backups succeeding, run `just lab-down` ([[112-cluster-cold-stop-start|docs/112]]) on the remaining Talos nodes (`sm-node-02`, `sm-node-03`, `pc-node-05`) so their disks stay cleanly frozen as a cold-rollback snapshot (2/3 Ceph replicas remain intact on `sm-node-02` + `sm-node-03`).
+2. Power off `omni-server`, `ups-storage` (`ups-02`), and the second `USW-Aggregation` switch.
+3. Briefly power down `pc-node-04` (~2 minutes) to move its AC power onto `ups-rack` (`ups-01`) and connect the `ups-rack` USB cable directly to `pc-node-04`. *(Optionally read the Refoss `Furnace Room (9)` wattage during this brief window to record the true network-only baseline.)*
+4. Power `pc-node-04` back on, verify NUT (`ups-rack` telemetry) and Home Assistant auto-start cleanly, and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
+
+### Phase 6 — AWS Hybrid Integration
 
 1. Finish [[420-aws-mini-enterprise-architecture|docs/420]] Phases 0–4 (`acct-aws-homelab-prod` under the $10/month budget in [[421-aws-lab-cost-guardrails|docs/421]]).
 2. Register `pc-node-04` with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` via `aws sso login`, and configure Patch Manager baseline + Parameter Store secrets.
 3. Deploy local X.509 CA + **IAM Roles Anywhere** Trust Anchor, migrate S3 backup jobs off static IAM keys (`aws_signing_helper`), and wire **GitHub Actions OIDC → `ssm:SendCommand`** deployment.
 4. Add the lightweight EventBridge/Lambda/SNS off-prem dead-man's switch.
 
-### Phase 6 — Reclaim `pc-node-05` as Standalone Gaming Desktop
+### Phase 7 — Reclaim `pc-node-05` as Standalone Gaming Desktop
 
 1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs and 1TB Crucial P3 Ceph NVMe (label and shelve as spare capacity).
 2. Keep its 1TB Sabrent Rocket NVMe (and 240GB Kingston SATA SSD if desired) for bare-metal Bazzite / Windows gaming with the RTX 4070, powered on only when gaming.
