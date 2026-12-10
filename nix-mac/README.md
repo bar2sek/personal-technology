@@ -82,7 +82,7 @@ Visual Studio Code is configured with a curated suite of extensions managed decl
 
 * **AI assistant:** Antigravity (`Google.google-antigravity`).
 * **Containers:** Docker (pairs natively with [OrbStack](https://orbstack.dev)).
-* **Cloud & DevOps:** HashiCorp Terraform, Kubernetes Tools, GitHub Pull Requests & Actions, and the actively maintained Azure suite (Resources, Functions, App Service, Storage, Container Apps, Cosmos DB, Bicep, and MSSQL).
+* **Cloud & DevOps:** HashiCorp Terraform, Kubernetes Tools, GitHub Pull Requests & Actions, and AWS Toolkit (`amazonwebservices.aws-toolkit-vscode`).
 * **Languages & Formatting:** ESLint, Prettier, Python, Go, YAML, and Nix IDE.
 * **Themes:** Tokyo Night and Material Icon Theme.
 
