@@ -33,7 +33,7 @@ let
   };
 in
 {
-  # Allow unfree packages (e.g., claude-code, VS Code marketplace extensions)
+  # Allow unfree packages (e.g., VS Code marketplace extensions)
   nixpkgs.config.allowUnfree = true;
   # Adds pkgs.vscode-marketplace* (all marketplace extensions) to pkgs
   nixpkgs.overlays = [ inputs.nix-vscode-extensions.overlays.default ];
@@ -111,7 +111,6 @@ in
       # Developer, AI & Remote Access
       "antigravity"
       "azure-cli" # Microsoft Azure CLI (az); moved from formula to cask upstream
-      "claude"
       "ghostty"
       "google-gemini"
       "orbstack"
@@ -169,7 +168,6 @@ in
 
         # 3. 3D Fabrication, AI & Developer Tools (Farthest Right)
         "/Applications/BambuStudio.app"
-        "/Applications/Claude.app"
         "/Applications/Gemini.app"
         "/Applications/Antigravity.app"
         "/Applications/Visual Studio Code.app"

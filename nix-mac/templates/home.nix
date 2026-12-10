@@ -35,8 +35,7 @@
     # Cloud Storage & Sync Tooling
     pkgs.rclone
 
-    # Terminal AI Agents & Cloud Identity Federation
-    pkgs.claude-code
+    # Cloud Identity Federation
     pkgs.granted
   ];
 
@@ -322,9 +321,8 @@
       enableExtensionUpdateCheck = false; # Extension updates come from `just update`
 
       extensions = with pkgs.vscode-marketplace-release; [
-        # AI assistants
+        # AI assistant
         google.google-antigravity
-        anthropic.claude-code
 
         # Theme & icons
         enkia.tokyo-night

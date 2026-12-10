@@ -31,7 +31,7 @@ Welcome to the **Mac AI Workstation** notes vault. This workspace documents the 
 ### 2. AI Architecture & Model Routing
 * [[Cloud AI Providers & Models]] — Model tiering, provider routing per tool, and credential hygiene.
 * [[Local LLMs with MLX]] — On-demand inference via Apple MLX, Qwen 3.8 27B, and VS Code BYOK integration.
-* [[IDE Configuration Guide]] — Step-by-step config for VS Code (Antigravity & Claude Code extensions) and optional built-in BYOK profiles.
+* [[IDE Configuration Guide]] — Step-by-step config for VS Code (Antigravity extension) and optional built-in BYOK profiles.
 
 ### 3. Containerization & Isolation
 * [[Container Strategy]] — Apple Container (`apple/container`) vs. OrbStack vs. Docker Desktop.

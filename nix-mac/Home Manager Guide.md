@@ -23,7 +23,7 @@ graph TD
   F --> H["templates/home.nix (user scope)"]
   D --> E["/etc, defaults, fonts, firewall, printer, ZSA Voyager HID"]
   D --> B["Homebrew: casks and brews installed"]
-  H --> P["home.packages: uv, kubectl, talosctl, k9s, sops, claude-code..."]
+  H --> P["home.packages: uv, kubectl, talosctl, k9s, sops, granted..."]
   H --> U["~/.config/git, ~/.config/gh, ~/.ssh/config, ~/.zshrc, ~/Justfile"]
   B -. app installed by cask, configured by HM .-> U
 ```
@@ -54,7 +54,7 @@ graph TD
 |---|---|---|
 | Casks, brews, macOS defaults, fonts, firewall, printer, ZSA Voyager HID | Machine | `darwin.nix` (`nix-darwin`) |
 | Custom macOS apps not in Homebrew/nixpkgs (`OpenBoard.app` + `/run/current-system/sw/bin/openboard`) | Machine | `darwin.nix` (`environment.systemPackages`) |
-| Developer & homelab CLIs (`uv`, `kubectl`, `talosctl`, `k9s`, `sops`, `claude-code`, etc.) | User | `home.nix` (`home.packages`) |
+| Developer & homelab CLIs (`uv`, `kubectl`, `talosctl`, `k9s`, `sops`, `granted`, etc.) | User | `home.nix` (`home.packages`) |
 | `~/Justfile` and `~/.local/bin/tailscale` | User | `home.nix` (`home.file`) |
 | Declarative public Antigravity plugins (`~/.gemini/config/plugins/openboard/`) | User | `home.nix` (`home.file`) |
 | Private Antigravity plugins (`~/.gemini/config/plugins/*` → Drive `.antigravity/plugins/*`) | User | `home.nix` (`home.activation.linkAntigravityPlugins`) |
@@ -82,7 +82,7 @@ graph TD
 
 ## Milestone 2: Ghostty & VS Code (2026-10-19; Continue retired 2026-11-24)
 - `programs.ghostty` (`package = null`) manages `~/.config/ghostty/config`.
-- `programs.vscode` (`package = null`, `mutableExtensionsDir = false`) manages `~/Library/Application Support/Code/User/settings.json` and `~/.vscode/extensions/` using the daily `nix-vscode-extensions` marketplace mirror (`vscode-marketplace-release`), leaving Antigravity and Claude Code as the declared VS Code AI extensions.
+- `programs.vscode` (`package = null`, `mutableExtensionsDir = false`) manages `~/Library/Application Support/Code/User/settings.json` and `~/.vscode/extensions/` using the daily `nix-vscode-extensions` marketplace mirror (`vscode-marketplace-release`), leaving Antigravity as the declared VS Code AI extension.
 - `~/.continue/config.yaml` and `continue.continue` were removed after upstream `continuedev/continue` was archived in June 2026 (replaced by VS Code's built-in BYOK when needed).
 
 ## Milestone 3: 3-File Modular Split, Auto-Sync & Native HM Modules (2026-10-20)

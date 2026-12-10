@@ -13,10 +13,9 @@ aliases: []
 
 # ⚡ Visual Studio Code + Antigravity Multi-Model Setup
 
-**Visual Studio Code** (`visual-studio-code`) paired with the **Antigravity extension** (`Google.google-antigravity`) and **Claude Code** (`anthropic.claude-code`) is your primary development environment on macOS—combining official VS Code with Google's and Anthropic's native agentic extensions, plus VS Code's built-in Copilot Free (for Git commit messages / optional Tab completions) and native **BYOK** for ad-hoc cloud or local API testing.
+**Visual Studio Code** (`visual-studio-code`) paired with the **Antigravity extension** (`Google.google-antigravity`) is your primary development environment on macOS—combining official VS Code with Google's native agentic extension, plus VS Code's built-in Copilot Free (for Git commit messages / optional Tab completions) and native **BYOK** for ad-hoc cloud or local API testing.
 
 - **Unified Agent Canvas:** Seamlessly integrates native Antigravity agent workflows (Gemini) directly inside VS Code alongside visual diffs and the integrated terminal.
-- **Claude Code Panel:** Provides instant access to Claude via your Claude.ai subscription (`anthropic.claude-code`) without per-token API charges.
 - **Built-In Copilot Free + BYOK:** Handles Git commit message generation natively and lets you plug in Azure AI Foundry, AWS Bedrock, or on-demand local MLX via **Chat: Manage Language Models** without third-party switcher bloat.
 - **Single-IDE Footprint:** VS Code is the only editor; every agent runs natively inside it.
 
@@ -45,7 +44,7 @@ Extensions are owned by home-manager (`programs.vscode` in `templates/home.nix`)
 
 | Group | Extensions |
 |---|---|
-| AI assistants | `google.google-antigravity`, `anthropic.claude-code` (Claude.ai subscription, no per-token charges) |
+| AI assistant | `google.google-antigravity` |
 | Theme & icons | `enkia.tokyo-night`, `pkief.material-icon-theme` |
 | Infrastructure & cloud | `jnoortheen.nix-ide`, `hashicorp.terraform`, `ms-azuretools.vscode-docker` (+ `vscode-containers`), `ms-vscode-remote.remote-containers`, `ms-kubernetes-tools.vscode-kubernetes-tools`, `redhat.vscode-yaml` |
 | Azure | `ms-azuretools.vscode-azureresourcegroups`, `vscode-azurefunctions`, `vscode-azureappservice`, `vscode-azurestorage`, `vscode-azurecontainerapps`, `vscode-cosmosdb`, `vscode-bicep` (+ `ms-dotnettools.vscode-dotnet-runtime`), `ms-mssql.mssql` |
@@ -71,7 +70,7 @@ VS Code's built-in **Copilot Free** handles one-click Git commit messages and op
 - **Local MLX (Qwen 3.8 27B Playground):** Start on-demand via `just serve-qwen-27b`, then point a custom OpenAI-compatible BYOK entry to `http://localhost:8080/v1/chat/completions` (see [[Local LLMs with MLX]]).
 
 > [!NOTE] Retirement of Continue (`continue.continue`)
-> Continue was retired from `nix-mac` in November 2026 after the upstream `continuedev/continue` project was archived in June 2026. Antigravity and Claude Code cover day-to-day chat/agent panels, while VS Code's built-in BYOK replaces multi-provider API testing with zero extra extension overhead.
+> Continue was retired from `nix-mac` in November 2026 after the upstream `continuedev/continue` project was archived in June 2026. Antigravity covers day-to-day chat/agent panels, while VS Code's built-in BYOK replaces multi-provider API testing with zero extra extension overhead.
 
 ---
 
@@ -111,7 +110,7 @@ User settings (`~/Library/Application Support/Code/User/settings.json`) are owne
 │                    DAILY CODING ROUTINE                     │
 │                                                             │
 │ 1. Confirm credentials are ready in your environment:       │
-│    • Antigravity Google sign-in + Claude.ai subscription    │
+│    • Antigravity Google sign-in                             │
 │    • Optional: Azure Foundry / AWS Bedrock credentials      │
 │                                                             │
 │ 2. Primary Daily Driver in VISUAL STUDIO CODE:              │
@@ -119,12 +118,7 @@ User settings (`~/Library/Application Support/Code/User/settings.json`) are owne
 │    • Autonomous builds, tests, and multi-repo planning      │
 │    • Built-in Copilot Free for commit messages & Tab        │
 │                                                             │
-│ 3. Deep Frontier Reasoning & Claude Pair-Programming:       │
-│    • Open CLAUDE CODE sidebar extension (or Desktop app)    │
-│    • Authenticated via Claude.ai subscription (no API fees) │
-│    • Full repo indexing, interactive chat, and diffs        │
-│                                                             │
-│ 4. Optional Cloud / Local API Testing (VS Code BYOK):       │
+│ 3. Optional Cloud / Local API Testing (VS Code BYOK):       │
 │    • Chat: Manage Language Models -> Azure Foundry / Bedrock│
 │    • On-demand Local MLX (just serve-qwen-27b) on :8080     │
 └─────────────────────────────────────────────────────────────┘
