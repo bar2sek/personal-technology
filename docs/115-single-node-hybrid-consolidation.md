@@ -83,6 +83,12 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
   - **Universal Blue `uCore` / Fedora CoreOS (`bootc`):** Strong atomic/immutable container host with built-in ZFS, kept as a viable future alternative if host maintenance ever feels burdensome.
 - **Mitigating the loss of an atomic rootfs (`apt` vs. Talos):** Keep the Ubuntu host strictly minimal — **zero applications installed directly on the host**. Only Docker Engine, ZFS, `amazon-ssm-agent`, and NUT run on bare metal, patched automatically via `unattended-upgrades` and audited/scheduled via **AWS SSM Patch Manager**.
 
+### Identity & SSO: Direct Microsoft Entra ID (Retire Authentik)
+
+- **Decision (2026-12-09):** Authentik is **not migrated** to `pc-node-04`. Microsoft Entra ID becomes the single direct IdP across AWS IAM Identity Center (SAML 2.0 + SCIM, [[420-aws-mini-enterprise-architecture|docs/420]]), Azure, Cloudflare Access, and self-hosted apps with native OIDC (Grafana and Immich).
+- **Benefits:** Removes 3 stateful containers (Authentik server, worker, and Postgres) from the `pc-node-04` Compose stack and eliminates `auth.bar2sek.com` as a local runtime dependency.
+- **Cutover boundary:** Leave Authentik and its Entra app registration (`bootstrap/azure/entra.tf`) untouched on the live Talos cluster until `pc-node-04` Grafana and Immich direct Entra OIDC logins are verified, then retire the Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
+
 ---
 
 ## 3. Target Architecture
@@ -100,7 +106,7 @@ graph TD
     subgraph HOST["pc-node-04 (Ubuntu Server LTS · Ryzen 7 3800X · 64GB DDR4 · All-Flash)"]
         OS["Minimal Host (cloud-init + Ansible + unattended-upgrades + SSM Agent + NUT)"]
         ZFS["ZFS Pool: tank (4x 2TB Crucial MX500 All-Flash + sanoid snapshots)"]
-        DOCKER["Docker Compose Stack (HA, Immich, Actual, Authentik, Grafana/Prom, ntfy, Frigate, CUPS, TeslaMate)"]
+        DOCKER["Docker Compose Stack (HA, Immich, Actual, Grafana/Prom, ntfy, Frigate, CUPS, TeslaMate)"]
         NET["Tailscale + Cloudflared Tunnel"]
         OS --- ZFS
         OS --- DOCKER
@@ -161,7 +167,6 @@ graph TD
   - `tank/apps/home-assistant`
   - `tank/apps/immich` *(library + postgres + thumbnails)*
   - `tank/apps/actual-budget`
-  - `tank/apps/authentik`
   - `tank/apps/monitoring` *(Prometheus TSDB + Grafana + Alertmanager)*
   - `tank/apps/ntfy`
   - `tank/apps/frigate` *(clips/recordings; `recordsize=1M`)*
@@ -214,7 +219,7 @@ personal-technology/
 │       ├── monitoring/                # Prometheus, Grafana, Alertmanager, ntfy, cAdvisor
 │       ├── home-automation/           # Home Assistant, ha-mcp, (future: Mosquitto, Zigbee2MQTT)
 │       ├── media-photos/              # Immich (server, ML, postgres, valkey), Frigate
-│       └── apps/                      # Actual Budget, Authentik, CUPS AirPrint, TeslaMate
+│       └── apps/                      # Actual Budget, CUPS AirPrint, TeslaMate
 ├── bootstrap/
 │   ├── aws/                           # Phase 0 Budgets, Anomaly Detection, S3 backups, OIDC (docs/421)
 │   ├── aws_organization/              # Orgs, OUs, SCPs, IAM Identity Center, Control Tower (docs/420)
@@ -273,9 +278,9 @@ Bring services up sequentially, restoring data from Phase 0 exports and verifyin
 
 1. **Home Assistant + `ha-mcp`:** Restore `/config`, verify Refoss EM16P/EM06P local RPC polling and Lennox S40 integration.
 2. **Actual Budget:** Restore budget files and verify sync.
-3. **Authentik:** Restore Postgres DB + secret key, verify OIDC apps.
-4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify phone alert delivery via `ntfy` and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
-5. **Immich:** Restore `immich-library` + `immich-postgres`, verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4).
+3. **Direct Entra ID OIDC (`bootstrap/azure/entra.tf`):** Add Entra ID app registrations for Grafana and Immich (reusing the zero-downtime secret rotation ring in [[415-entra-client-secret-rotation|docs/415]]). Do not migrate Authentik.
+4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana, verify phone alert delivery via `ntfy`, and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
+5. **Immich:** Restore `immich-library` + `immich-postgres`, switch Immich OAuth to direct Entra ID OIDC (web + iOS `app.immich:///oauth-callback`), verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4). Once Grafana and Immich direct Entra OIDC logins are verified, retire the legacy Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
 6. **CUPS AirPrint:** Restore printer config and test print from iOS/macOS.
 7. **Frigate & TeslaMate:** Deploy when ready ([[507-frigate-nvr-cameras|docs/507]]).
 
@@ -301,6 +306,8 @@ Bring services up sequentially, restoring data from Phase 0 exports and verifyin
 - [[112-cluster-cold-stop-start|112 - Cluster Cold Stop & Start (`lab-down` / `lab-up`)]]
 - [[114-sm-node-01-sata-fault-osd6|114 - sm-node-01 SATA Fault (`osd.6`)]]
 - [[307-garage-synology-dr-time-machine|307 - Garage Synology NAS: Tier-3 Local DR & Time Machine]]
+- [[407-azure-entra-id-authentik-federation|407 - Entra ID & Authentik Federation (Scheduled for Retirement)]]
+- [[415-entra-client-secret-rotation|415 - Entra ID Client Secret Rotation]]
 - [[420-aws-mini-enterprise-architecture|420 - AWS Mini Enterprise: Low-Cost Control Tower & AFT Architecture]]
 - [[421-aws-lab-cost-guardrails|421 - AWS Lab Cost Guardrails (Phase 0)]]
 - [[504-immich-photo-backup|504 - Immich: Owned Photo Library]]

@@ -17,6 +17,9 @@ aliases:
 
 # 🔐 Microsoft Entra ID & Authentik Enterprise Identity Federation
 
+> [!WARNING] Scheduled for Retirement (2026-12-09): Direct Entra ID Path
+> Authentik is **not** being migrated in the single-node `pc-node-04` consolidation ([[115-single-node-hybrid-consolidation|docs/115]]). Microsoft Entra ID serves directly as the single IdP for AWS IAM Identity Center (SAML 2.0 + SCIM, [[420-aws-mini-enterprise-architecture|docs/420]]), Azure, Cloudflare Access, Grafana, and Immich. Authentik remains live on the Talos cluster only until the `pc-node-04` cutover completes, after which its Entra app registration in `bootstrap/azure/entra.tf` and `auth.bar2sek.com` routes will be retired.
+
 > [!NOTE] Architectural Reference / Staged Implementation
 > This document details the identity federation blueprint connecting Microsoft Entra ID with Authentik. Authentik itself is live as the cluster IdP (protecting Grafana and local services), while cloud upstream federation with Entra ID is staged for activation.
 
