@@ -36,7 +36,7 @@ bash templates/bootstrap.sh
 **What the bootstrap script automates:**
 * Installs **Xcode Command Line Tools**, **Homebrew**, and the official **Determinate Systems Nix** daemon.
 * Builds and applies the **`nix-darwin`** system state from `templates/flake.nix`.
-* Installs all GUI applications declared in `homebrew.casks`, including **Visual Studio Code, Antigravity, Gemini, Ghostty, OrbStack, Tailscale, Moonlight, TigerVNC, Google Drive, Obsidian, and AppCleaner** (see `templates/flake.nix` for the full list).
+* Installs all GUI applications declared in `homebrew.casks`, including **Visual Studio Code, Antigravity, Gemini, Claude, Ghostty, OrbStack, Tailscale, Moonlight, TigerVNC, Google Drive, Obsidian, and AppCleaner** (see `templates/flake.nix` for the full list).
 * Installs modern CLI utilities: `git`, `uv`, `ripgrep`, `fd`, `jq`, `just`, `eza`, `bat`, `zoxide`, `fzf`, and `p10k`.
 * Installs cloud infrastructure CLIs: `awscli`, `aws-cdk`, `azure-cli`, `terraform`, `node`, and `typescript`.
 * Deploys **JetBrainsMono Nerd Font** system-wide.
@@ -57,7 +57,7 @@ This workstation is **cloud-first**: day-to-day inference is remote, which keeps
 * **`claude-sonnet-5`** — daily driver for implementation, review, and tests.
 * **`claude-opus-5`** — deep reasoning, multi-file refactors, architecture decisions.
 
-Gemini is reached through the native Gemini desktop app (`Gemini.app` via the `google-gemini` cask) and the Antigravity extension in VS Code (plus Antigravity Desktop and the `agy` CLI); optional Azure AI Foundry, AWS Bedrock, and local MLX models are available through VS Code's built-in BYOK picker. See [[Cloud AI Providers & Models]] for the full routing table and credential handling.
+Gemini is reached through the native Gemini desktop app (`Gemini.app` via the `google-gemini` cask) and the Antigravity extension in VS Code (plus Antigravity Desktop and the `agy` CLI); Claude through the Claude Desktop app only (`claude` cask, signed in with a Claude.ai subscription; the Claude Code CLI and VS Code extension are intentionally not installed); optional Azure AI Foundry, AWS Bedrock, and local MLX models are available through VS Code's built-in BYOK picker. See [[Cloud AI Providers & Models]] for the full routing table and credential handling.
 
 ---
 

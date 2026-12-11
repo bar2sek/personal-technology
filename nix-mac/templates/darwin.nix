@@ -111,6 +111,7 @@ in
       # Developer, AI & Remote Access
       "antigravity"
       "azure-cli" # Microsoft Azure CLI (az); moved from formula to cask upstream
+      "claude" # Claude Desktop only; CLI and VS Code extension intentionally not installed
       "ghostty"
       "google-gemini"
       "orbstack"
@@ -168,6 +169,7 @@ in
 
         # 3. 3D Fabrication, AI & Developer Tools (Farthest Right)
         "/Applications/BambuStudio.app"
+        "/Applications/Claude.app"
         "/Applications/Gemini.app"
         "/Applications/Antigravity.app"
         "/Applications/Visual Studio Code.app"
