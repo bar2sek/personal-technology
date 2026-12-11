@@ -42,6 +42,24 @@ Whether operating at the root vault level or inside any child repository, you **
   * Use Obsidian/GitHub callouts strategically (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`).
 * **External Cross-References**: If you need to reference an external project, tool, or sibling repository, mention it in plain text or provide the full canonical GitHub URL—never a fragile relative file path.
 
+### 📋 OpenBoard Task Tracking Standard (Sync-As-You-Build)
+
+Keep the local OpenBoard kanban synced alongside Obsidian documentation so the user does not have to update task boards manually:
+
+* **Board-to-Domain Mapping**:
+  * `CLOUD` — AWS Mini Enterprise, Azure (parked), Cloudflare (`personal-technology/docs/4xx`, `bootstrap/`, `infra-cloud-deployments`)
+  * `LAB` — On-prem Talos/Ceph, Home Assistant/Energy, self-hosted apps, `nix-mac` workstation (`personal-technology`)
+  * `PRO` — Cloud certifications (`SAA-C03`, `SAP-C02`, etc.), ADRs, resume & portfolio (`professional-technology`)
+  * `HOME` — House, garage/shop, bikes, 3D printing (`home-projects`)
+  * `FIN` — Retirement/mortgage modeling & decisions (`personal-finance`)
+  * `WELL` — Health, nutrition, recipes, protocols (`personal-health`)
+* **Sync-As-You-Build Protocol**:
+  * Check existing tasks (`list_tasks` / `get_task`) before creating new ones to avoid duplicates.
+  * Move a task to `In Progress` (`status: "doing"`) when starting work on it; move it to `Done` (`status: "done"`) when complete and record what was built/verified via `append_notes`.
+  * When a session produces new multi-step plans, follow-up actions, or parked decisions, create or update the corresponding OpenBoard card(s) with short titles, Markdown `- [ ]` checklists, and `Ref: <repo/path>` references.
+  * Use `archive_task` (never delete) for dropped or duplicate items.
+  * Call `list_projects` before setting labels or modules—only use existing names (agents cannot create labels or modules).
+
 ---
 
 ## 3. 🏛️ Multi-Repo Architecture & Boundary Invariants
@@ -86,6 +104,10 @@ Whether operating at the root vault level or inside any child repository, you **
 
 * If the vault directory lives inside a cloud storage provider (e.g., Google Drive for Desktop), it must remain pinned to **"Available offline"**.
 * Never introduce tools or scripts that create mass temporary files or unpinned streaming states inside Git object directories.
+* **Dependency & Build Directories**: All repositories live inside the vault, so generated dependency and build folders (`node_modules/`, `cdk.out/`, `.terraform/`, `.venv/`) get synced by Google Drive. A Node project's `node_modules/` alone is ~18k files / 300+ MB. Keep them gitignored, and remove them after a work session (e.g. `rm -rf node_modules cdk.out`); `npm ci` restores them in seconds from the npm cache in `~/.npm`, which lives outside the vault.
+  * Don't try to symlink `node_modules/` outside the vault: npm replaces a symlinked `node_modules/` with a real directory on the next install.
+  * If an install fails with a transient `EPERM`/`ENOTEMPTY`, Drive was holding a file lock mid-sync; re-run the install.
+* **Terraform Provider Caches**: never let `.terraform/` materialize in the vault. Run Terraform only through each repo's Justfile (`just tf-plan <dir>`, `just tf-apply <dir>`, `just tf-init <dir>`, `just tf <dir> <subcommand>` in `personal-technology` and `infra-cloud-deployments`), which sets a per-root `TF_DATA_DIR` under `~/.terraform-data/<repo>/` and auto-runs `terraform init` when that cache is missing. Provider binaries are shared via `TF_PLUGIN_CACHE_DIR=~/.terraform.d/plugin-cache` (set globally by the nix-darwin flake, defaulted by the Justfiles). A bare `terraform` run from a root directory bypasses this and recreates `.terraform/` inside the vault. Verify with `find . -name .terraform` (should print nothing).
 
 ---
 
@@ -126,7 +148,9 @@ To maximize knowledge transfer and keep the user actively engaged without causin
 * **Command Runner**: Execute cluster operations via root `Justfile` shortcuts (`just talos-health`, `just k8s-nodes`, `just tf-plan-all`).
 
 ### C. Home Projects, Workshop & Digital Fabrication (`home-projects`)
-* **Residential DIY Standards**: Structural moisture mitigation (2" XPS, Schluter Kerdi waterproofing), full compliance with [[finishes/Master Color & Material Palette|Master Color Palette]] (BM Chantilly Lace, BM Light Mist, BM White Dove).
+* **House Rules (see `home-projects/README.md`)**: No carpet, no tile, no gold, no fossil fuels. Screen every material and product suggestion against them. The only tile exception is shower walls (large-format, low-grout); shower floors are solid bases.
+* **Whole-Home Model**: Before discussing anything that spans rooms, floors, or projects, read `property/private/House Model.md` (gitignored, may be absent in a fresh clone). Respect its confidence marks, keep existing conditions separate from planned changes, and don't copy its combined layout into tracked notes.
+* **Residential DIY Standards**: Structural moisture mitigation (2" XPS, bonded shower membranes, solid shower bases), full compliance with [[finishes/Master Color & Material Palette|Master Color Palette]] (BM Chantilly Lace, BM Light Mist, BM White Dove).
 * **Garage Workshop Invariants**: 
   * 3/4" Baltic Birch French Cleat rails cut at 45°, spaced via 3-1/2" story stick datum.
   * MATCHFIT 360 dovetail clamping grid on 4" centers.
@@ -142,10 +166,11 @@ To maximize knowledge transfer and keep the user actively engaged without causin
   * **Project Documentation**: Log print builds in `3d-printing/Projects/` using `3d-printing/Templates/Template - Print Project Log.md`.
 
 ### D. Technology Professional & Architecture (`professional-technology`)
-* **Knowledge Architecture**: Interconnected AWS Solutions Architect study guides, domain MOCs, decision matrices, and exam trap breakdowns.
-* **Inbox Workflow**: When processing `00 - Inbox/`, extract core insights, apply YAML frontmatter/tags, move refined notes to their domain directory, and link in domain MOCs.
+* **Multi-Cloud Knowledge Architecture**: Interconnected enterprise cloud architecture knowledge spanning AWS (`aws/`) and Microsoft Azure (`azure/`), domain MOCs, decision matrices, and exam trap breakdowns (AWS SAA-C03 / SAP-C02 and Azure AZ-305 / AZ-104).
+* **Multi-Cloud Translation**: Maintain and reference `[[Decision Matrix - AWS to Azure Service Translation]]` when synthesizing cross-cloud architectures and trade-offs.
+* **Inbox Workflow**: When processing `00 - Inbox/`, extract core insights, apply YAML frontmatter/tags, move refined notes to their domain directory (`aws/` or `azure/`), and link in domain MOCs.
 * **Professional Portfolio & PDF Engine (`resume/`)**:
-  * **Dual-Artifact Workflow**: Semantic Markdown (`Ryan_Bartusek_Resume_2026vX.md`) paired with compiled single-page vector PDF (`.pdf`).
+  * **Dual-Artifact Workflow**: Semantic Markdown (`Ryan_Bartusek_Resume_2026vX.md`) paired with a compiled vector PDF (`.pdf`). The Markdown is the single source of truth; `render_pdf.py` parses it (no content in the script) and there is no page-length limit.
   * **Automated PDF Engine**: Built via headless Chromium browser using `python3 render_pdf.py`.
   * **Artifact Tracking**: Markdown sources and final `.pdf` files are tracked; `.chrome_profile/` and `resume_preview.html` are strictly gitignored.
 
@@ -153,3 +178,14 @@ To maximize knowledge transfer and keep the user actively engaged without causin
 * **Evidence-Based Structure**: Organize around macro/micronutrient science, dietary protocols, high-yield recipes, and pantry sourcing.
 * **Biometric & Health Privacy**: Personal lab results, DEXA scans, and private medical markers MUST reside strictly in `private/` (gitignored).
 * **Recipe Standard**: All recipes include standardized ingredient specs, prep workflows, and estimated macronutrient breakdowns (Protein, Fat, Carbs, Calories).
+
+### F. Multi-Cloud GitOps Deployment Engine (`infra-cloud-deployments`)
+* **Repository Boundary (Critical)**: This repo is the **execution plane**; `personal-technology` is the **homelab + workstation plane**. Cloud resources that are provisioned by CI/CD against AWS, Azure, or Cloudflare belong here in `terraform/<provider>/`. On-premises Talos/Kubernetes/UniFi state, `nix-mac`, and the GitHub governance module (`bootstrap/github/`) stay in `personal-technology`. Never duplicate a resource across both repos—pick the plane that owns its lifecycle.
+* **Zero Static Credentials Invariant**: All authentication uses **OIDC Workload Identity Federation** (`token.actions.githubusercontent.com`). Never introduce `ARM_CLIENT_SECRET`, AWS access keys, or long-lived passwords into GitHub Secrets. Identity is minted per-job, short-lived, and scoped to the `production` environment subject claim.
+* **Account ID Sanitization**: The AWS account ID must never appear in tracked files. The state bucket name embeds it, so `terraform/aws/providers.tf` uses a **partial backend configuration**—`bucket` is omitted and injected at init time (backend blocks cannot interpolate variables, as the backend initializes before variables are evaluated). Locally it comes from a gitignored `backend.hcl`; in CI from the `AWS_TF_STATE_BUCKET` secret.
+* **Variables vs. Secrets**: The deciding question is *would this value be unsafe in a public log?*, not *does it grant access?* Actions prints step `with:` inputs and `run:` commands verbatim, and public repositories have public logs. Anything that embeds the AWS account ID (role ARNs, the state bucket) or personal data (emails) is a **secret**. Other OIDC identifiers (Azure client/tenant/subscription IDs, regions, Cloudflare IDs) stay **variables**, which keeps Terraform drift detection. Set `mask-aws-account-id: true` on every `configure-aws-credentials` step. These values are managed by `personal-technology/bootstrap/github`; change them there, never by hand in the GitHub UI. Declare both at repository *and* environment scope: the PR `plan` job declares no `environment:` and therefore cannot read environment-scoped values.
+* **Remote State Only**: State is never local. AWS and Cloudflare use an S3 backend with native S3 state locking (`use_lockfile = true`); Azure uses an AzureRM Blob Storage backend. Never commit `*.tfstate`, and never add a local backend for convenience.
+* **AWS Resource Naming Convention**: Resources follow `<abbrev>-aws-<product>-<env>-<region-code>-<iteration>` (e.g. `s3-aws-backups-prod-use2-001`), composed in `terraform/aws/locals.tf`. IAM roles follow `role-aws-<purpose>-<env>-admin`. Extend the `locals` block rather than hardcoding names inline.
+* **Least-Privilege IAM**: Prefer customer-managed policies scoped to the exact actions required over AWS-managed catch-all policies (see the EKS connector agent policy). Document the *why* for each granted action.
+* **Deployment Lifecycle Gates**: `pull_request` runs `fmt -check` → `init` → `validate` → speculative `plan` (state unmutated). `push` to `main` triggers the protected `production` GitHub Environment and runs `apply`. Never bypass the PR plan gate.
+* **Provider Cache Hygiene**: `.terraform/` directories hold multi-hundred-megabyte provider binaries. They are gitignored and MUST stay that way, and must never be created inside the Google Drive–synced vault (see §6): run Terraform via `just tf-init|tf-plan|tf <provider>`, which keeps `TF_DATA_DIR` under `~/.terraform-data/infra-cloud-deployments/`. If a stray `terraform/*/.terraform` appears, delete it.
