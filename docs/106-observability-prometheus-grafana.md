@@ -211,24 +211,27 @@ am alert add HomelabTestAlert severity=critical namespace=monitoring --end="$(da
   nix shell nixpkgs#prometheus-alertmanager -c amtool config routes test --config.file=am.yaml alertname=KubeNodeUnreachable severity=warning node=sm-node-01
   ```
 
-### Long-term muted node: sm-node-01 (2026-11-09)
+### Long-term muted nodes: sm-node-01 & pc-node-05 (2026-11-09, 2026-12-10)
 
-sm-node-01 is powered off on purpose ([[114-sm-node-01-sata-fault-osd6|docs/114]]). Instead of renewing `amtool` silences forever, `values.yaml` routes its alerts to the `null` receiver. The routes sit right after Watchdog/InfoInhibitor, before the ntfy routes; Alertmanager takes the first matching route, so these win.
+`sm-node-01` is powered off on purpose ([[114-sm-node-01-sata-fault-osd6|docs/114]]) and `pc-node-05` was removed from the cluster during consolidation ([[115-single-node-hybrid-consolidation|docs/115]]). Instead of renewing `amtool` silences forever, `values.yaml` routes their alerts to the `null` receiver. The routes sit right after Watchdog/InfoInhibitor, before the ntfy routes; Alertmanager takes the first matching route, so these win.
 
 | Route matches | Mutes | Scope |
 | :--- | :--- | :--- |
-| `node = sm-node-01` | KubeNodeUnreachable, KubeletInstanceUnreachable, any other node-labelled alert | sm-node-01 only |
-| `deployment` / `pod =~ rook-ceph-osd-(2\|6\|10)…` | ReplicasMismatch, PodNotReady for its out-but-not-purged OSDs | Those three OSDs |
-| `KubePodNotReady` + exact pod names | Its Pending DaemonSet pods (flannel, kube-proxy, node-exporter, CephFS CSI) | Those pods; a recreated pod alerts again |
-| `KubeDaemonSet(RolloutStuck\|MisScheduled)` + those DaemonSets | The DaemonSets that are one pod short | ⚠️ **All nodes** (no node label) |
+| `node =~ sm-node-01\|pc-node-05` | KubeNodeUnreachable, KubeletInstanceUnreachable, any other node-labelled alert | `sm-node-01` and `pc-node-05` only |
+| `deployment` / `pod =~ rook-ceph-osd-(0\|2\|6\|10\|13\|14)…` | ReplicasMismatch, PodNotReady for their out/down OSDs (`sm-node-01`: 2, 6, 10; `pc-node-05`: 0, 13, 14) | Those six OSDs |
+| `KubePodNotReady` + exact pod names | Their Pending DaemonSet pods (flannel, kube-proxy, node-exporter, CephFS CSI) | Those pods; a recreated pod alerts again |
+| `KubeDaemonSet(RolloutStuck\|MisScheduled)` + those DaemonSets | The DaemonSets that are pods short | ⚠️ **All nodes** (no node label) |
 | `TargetDown` + `job = kubelet` | The kubelet scrape target being down | ⚠️ **All nodes** |
+| `alertname =~ CephHealthWarning\|CephOSDHostDown\|CephOSDDown\|CephOSDDownHigh\|CephPGsUnclean` | Expected Ceph alerts while `pc-node-05`'s 3 OSDs remain down with `noout` set | ⚠️ **All nodes (cluster-wide)** |
 
-**The trade-off:** the last two rows can't be narrowed to one node, so a stuck rollout of those DaemonSets or a second kubelet down won't page through *those* alerts. A second node going down still pages through `KubeNodeUnreachable` / `KubeletInstanceUnreachable`, which are muted only for sm-node-01. Ceph alerts are not muted.
+**The trade-off:** the last three rows can't be narrowed to one node, so a stuck rollout of those DaemonSets, a second kubelet down, or a second host losing OSDs won't page through *those* rules. Remaining nodes (`pc-node-04`, `sm-node-02`, `sm-node-03`) still page through `KubeNodeUnreachable` and `KubeletInstanceUnreachable`, and critical Ceph alerts (`CephHealthError`, `CephPGsInactive`, `CephPGUnavailableBlockingIO`, `CephMonDownQuorumAtRisk`, `CephOSDFull`) remain active.
 
-**Verified 2026-11-09:** `amtool check-config` SUCCESS; `routes test` sent sm-node-01 alerts to `null` and the same alerts for sm-node-02/pc-node-05, `TargetDown` for node-exporter, Ceph critical and Watchdog to their usual receivers. After `just monitoring-apply` and expiring the maintenance silences, the live `/api/v2/alerts` listed all 18 sm-node-01 alerts with receiver `null` and Watchdog → `healthchecks`.
+**Verified 2026-11-09 (`sm-node-01`):** `amtool check-config` SUCCESS; `routes test` sent `sm-node-01` alerts to `null` and the same alerts for `sm-node-02`/`pc-node-05`, `TargetDown` for node-exporter, Ceph critical, and Watchdog to their usual receivers. After `just monitoring-apply` and expiring the maintenance silences, live `/api/v2/alerts` listed all 18 `sm-node-01` alerts with receiver `null` and Watchdog → `healthchecks`.
+
+**Updated 2026-12-10 (`pc-node-05`):** Added `pc-node-05`, its OSDs (`0`, `13`, `14`), its DaemonSet pods, and the five expected `noout` Ceph alerts (`CephHealthWarning`, `CephOSDHostDown`, `CephOSDDown`, `CephOSDDownHigh`, `CephPGsUnclean`) so none leak through to `ntfy` while the legacy cluster remains live during `pc-node-04` consolidation.
 
 > [!IMPORTANT]
-> **Delete these routes when sm-node-01 returns**, then `just monitoring-apply`. Left in, they would hide real problems on that node.
+> **Delete these routes if either node returns**, then `just monitoring-apply`. Left in, they would hide real problems on those nodes and suppress cluster-wide OSD/health warnings.
 
 **Adding a panel:** test the PromQL against Prometheus first (`kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090` and the `/api/v1/query` endpoint), then add it to the JSON and `kubectl apply` the ConfigMap. The sidecar reloads it within a minute.
 

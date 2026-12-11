@@ -167,22 +167,23 @@ alertmanager:
           repeat_interval: 1m
         - receiver: 'null'
           matchers: ['alertname = InfoInhibitor']
-        # sm-node-01 is a long-term down node (docs/114, 2026-11-09). Its alerts
-        # go nowhere until it returns. DELETE THESE ROUTES when it does.
-        # Node-labelled alerts: muted for sm-node-01 only.
+        # sm-node-01 (docs/114, 2026-11-09) and pc-node-05 (docs/115, 2026-12-10)
+        # are long-term down/removed nodes. Their alerts go nowhere until the
+        # cluster is retired or a node returns. DELETE THESE ROUTES if restored.
+        # Node-labelled alerts: muted for sm-node-01 and pc-node-05 only.
         - receiver: 'null'
-          matchers: ['node = sm-node-01']
-        # Its out-but-not-purged OSDs, whose deployments stay Pending.
+          matchers: ['node =~ sm-node-01|pc-node-05']
+        # Their Pending OSD deployments/pods (sm-node-01: 2,6,10; pc-node-05: 0,13,14).
         - receiver: 'null'
-          matchers: ['deployment =~ rook-ceph-osd-(2|6|10)']
+          matchers: ['deployment =~ rook-ceph-osd-(0|2|6|10|13|14)']
         - receiver: 'null'
-          matchers: ['pod =~ rook-ceph-osd-(2|6|10)-.+']
-        # Its DaemonSet pods, by exact name: if one is ever recreated, the alert
+          matchers: ['pod =~ rook-ceph-osd-(0|2|6|10|13|14)-.+']
+        # Their DaemonSet pods, by exact name: if one is ever recreated, the alert
         # comes back instead of a whole DaemonSet staying hidden.
         - receiver: 'null'
           matchers:
             - alertname = KubePodNotReady
-            - pod =~ kube-flannel-s6xnn|kube-proxy-xfx97|kube-prometheus-stack-prometheus-node-exporter-67kk9|rook-ceph.cephfs.csi.ceph.com-nodeplugin-6p67v
+            - pod =~ kube-flannel-(s6xnn|xgfp2)|kube-proxy-(xfx97|742xw)|kube-prometheus-stack-prometheus-node-exporter-(67kk9|tcqvg)|rook-ceph.cephfs.csi.ceph.com-nodeplugin-(6p67v|pmc5t)
         # Trade-off: these have no node label, so they're muted for every node.
         # Another node going down still alerts via KubeNodeUnreachable and
         # KubeletInstanceUnreachable (not muted for other nodes).
@@ -192,6 +193,13 @@ alertmanager:
             - daemonset =~ kube-flannel|kube-proxy|kube-prometheus-stack-prometheus-node-exporter|rook-ceph.cephfs.csi.ceph.com-nodeplugin|rook-ceph.rbd.csi.ceph.com-nodeplugin
         - receiver: 'null'
           matchers: ['alertname = TargetDown', 'job = kubelet']
+        # Expected Ceph alerts while pc-node-05's 3 OSDs are down with `noout` set
+        # during docs/115 consolidation. Trade-off: cluster-wide, so a second host
+        # losing OSDs won't page via these rules; CephHealthError, CephPGsInactive,
+        # CephPGUnavailableBlockingIO, CephMonDownQuorumAtRisk, CephOSDFull, and
+        # remaining-node KubeNodeUnreachable still alert normally.
+        - receiver: 'null'
+          matchers: ['alertname =~ CephHealthWarning|CephOSDHostDown|CephOSDDown|CephOSDDownHigh|CephPGsUnclean']
         # Loud, any time; reminds every 4h while still firing.
         - receiver: ntfy-critical
           matchers: ['severity = critical']
