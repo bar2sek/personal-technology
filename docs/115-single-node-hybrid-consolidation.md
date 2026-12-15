@@ -177,6 +177,68 @@ graph TD
   - **Immich:** Real photo library is ~25 GB ([[504-immich-photo-backup|docs/504]]) — negligible on a 3.6–5.5 TB flash pool.
   - **Frigate:** ~130 GB for 1 camera or ~775 GB for 6 cameras at 3d continuous / 7d motion / 30d alerts ([[507-frigate-nvr-cameras|docs/507]]). Using motion/object-only recording cuts SSD writes by ~90%, and spread across 4× MX500s (700 TBW rated each = 2,800 TBW combined), flash endurance is not a near-term bottleneck. Add a single 4TB IronWolf (~5–6 W) only if 6+ cameras ever run 24/7 continuous recording with multi-week retention.
 
+### Bulk HDD Strategy & S3 Crossover Analysis (4× 4TB IronWolf `ST4000VN008`)
+
+> [!NOTE] Decision (2026-12-15): Build Option C Now — Repurposed Ryzen 3800X Garage Pull-Backup Box (~$80 Total Outlay)
+> Instead of buying a $500–$600 4-bay commercial NAS (17+ year power payback), deploy the four `ST4000VN008` IronWolf drives now in the repurposed Ryzen 7 3800X as a **scheduled (RTC-wake), pull-based, ransomware-isolated garage backup vault** (~$0.44/month power).
+>
+> **Only Purchase Needed (~$80 total):**
+> - **be quiet! Pure Power 12 650W** (ATX 3.1, 80 Plus Gold, non-modular, ~$80) → installed in the **24/7 basement Intel rackmount server** for higher low-load idle efficiency (~70–75% at 13–20 W), freeing up the existing PSU for the garage box.
+> - **DDR4 Split ($0 — reuses existing 4×16 GB kit):**
+>   - **2× 16 GB (32 GB)** in the **24/7 basement Intel server** (clean dual-channel, saves ~2–4 W idle vs. 4 DIMMs, ample headroom over the ~6–10 GB Docker stack + all-flash ZFS ARC).
+>   - **1× 16 GB** in the **garage Ryzen 3800X** backup box.
+>   - **1× 16 GB** kept as a cold spare.
+> - **Reused at $0:** Ryzen 7 3800X + mATX AM4 motherboard, freed PSU, old ATI GPU, spare mATX case, shelved spare SSD for OS boot, garage Ethernet switch, and 4× 4TB IronWolf `ST4000VN008` drives.
+> - **3-2-1-1 Role Split:** Basement Intel (24/7 all-flash primary) → Garage Ryzen (~10.9 TiB ZFS RAIDZ1 pull-only cyber-vault, offline ~22 hrs/day, zero-egress restores) → AWS S3 Object Lock + Deep Archive (small crown-jewel geographic offsite copy for fire/flood/tornado, kept lean at pennies/month).
+
+#### Power Baseline (`ST4000VN008`, 5900 RPM)
+
+| State | Per Drive (Spec) | 4 Drives (DC) | Est. Wall Draw (incl. PSU loss) | Est. Cost ($0.12/kWh) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Active (R/W)** | ~4.8 W | ~19.2 W | ~21–23 W | — |
+| **Idle (spinning)** | ~3.95 W | ~15.8 W | **~18–20 W** | **~$1.55–$1.75/mo** (~$19–$21/yr) |
+| **Standby (spun down)** | ~0.5 W | ~2.0 W | **~2.5 W** | **~$0.22/mo** |
+
+- **Spin-down reality:** In an active Linux host (ZFS, Docker, SMART polling, Prometheus), spinning drives rarely stay asleep—budget for the ~18–20 W spinning idle figure. In a dedicated backup NAS (nightly syncs + Time Machine only), HDD hibernation works reliably.
+- **Platform C-state caveat (Intel builds):** Native motherboard SATA ports allow deep CPU package C-states (C8/C10). Adding a non-ASPM PCIe SATA controller or enterprise SAS HBA can block deep C-states and silently add **10–25 W** of idle draw on top of the drives.
+
+#### Options Evaluated for Deploying the 4× IronWolfs
+
+| Dimension | Option A: In Main Server (24/7) | Option B: New 4-Bay Commercial NAS (24/7) | Option C: Repurposed Ryzen 3800X Garage Box (RTC Wake) |
+| :--- | :--- | :--- | :--- |
+| **Upfront Hardware** | **$0** *(needs 4× 3.5" bays + native SATA)* | **$500–$600** *(~17.5-yr power payback vs. owned Ryzen; avoid newer Synology Plus drive locks)* | **~$80 total** *(be quiet! Pure Power 12 650W upgrades 24/7 Intel PSU; reuses existing 4×16 GB DDR4 split 2×16 GB Intel / 1×16 GB Ryzen / 1×16 GB spare, plus Ryzen 3800X, mATX board, freed PSU, old ATI GPU, spare $0 mATX case)* |
+| **Net Power Impact** | +18–20 W spinning (~$1.65/mo) | ~28–33 W spinning / ~12–17 W hibernating (~$1.30–$2.90/mo; roughly a wash replacing DS713+) | **~5 W avg (~$0.44/mo)** *(~60 W × ~2 hrs/night; off ~22 hrs/day)* |
+| **Failure Domain & Security** | Same chassis/room as primary flash pool *(no DR or ransomware gain)* | Off-host garage DR (~10.9 TiB usable) + optional offsite DS713+ *(caveat: 2013 DS713+ capped at DSM 7.1.1)* | **Strongest local DR + ransomware isolation:** physically powered off 22+ hrs/day + **pull-based** backups (main server holds zero credentials to the backup box) |
+| **Best Fit** | Bulk **active** workloads (24/7 NVR, media library) | Compact turnkey appliance / 24/7 SMB & Time Machine | **Preferred backup tier:** zero-egress ~10.9 TiB ZFS backup target managed with the same Ubuntu + Ansible + `syncoid` tooling |
+
+#### Scheduled Pull-Based Backup Design (Option C — RTC Wake)
+
+- **Mechanism:** Enable **BIOS RTC Alarm** (or Linux `rtcwake`) so the motherboard's battery-backed Real-Time Clock powers the garage Ryzen box on automatically every night (e.g., 02:00) without needing Wake-on-LAN packets across switches/VLANs.
+- **Pull-only ransomware isolation:** On boot, a `systemd` timer/service on the garage box initiates **pull** replication (`syncoid` ZFS send/recv and/or `restic`) *from* the basement server using a restricted read-only SSH key, takes a local ZFS snapshot, optionally runs a monthly `zpool scrub` (waiting for completion), sends a heartbeat/success ping (`ntfy` / watchdog), and executes `poweroff`. The basement server never has SSH or write access to the garage box.
+- **Operational guardrails:**
+  - Ensure airflow across the 4× IronWolf drives inside the spare case during nightly syncs/scrubs.
+  - Monitor missed nightly runs via the existing off-prem watchdog / `ntfy` alert so a garage power outage or hung boot is caught immediately.
+  - Keep hourly macOS Time Machine on the DS713+ (or on the basement server) if 24/7 availability is wanted, since the RTC-wake box is intentionally offline during the day.
+
+#### Cloud (AWS S3) vs. Local Storage Breakeven (`us-east-2`, $0.12/kWh)
+
+| Local Option (~11 TB Usable) | Monthly TCO | Beats S3 Standard (~$23.55/TB/mo) | Beats Glacier Instant/Flex (~$3.70–$4.10/TB/mo) | Beats Glacier Deep Archive (~$1.01/TB/mo) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Repurposed Ryzen RTC-wake box** (~$25/5yr + ~5 W avg) | **~$0.85/mo** | **~36 GB** | **~220 GB** | **~850 GB** |
+| **IronWolfs in main server** ($0 hw + ~18 W) | ~$1.60/mo | **~70 GB** | **~400 GB** | **~1.6 TB** |
+| **New 4-bay garage NAS** ($450/5yr + ~22 W) | ~$9.50/mo | **~400 GB** | **~2.4 TB** | **~9.5 TB** |
+| **New 4-bay NAS + new drives** ($900/5yr) | ~$17.00/mo | **~720 GB** | **~4.2 TB** | **~17 TB** |
+
+- **Why S3 stays the offsite winner today:** Below ~10 TB of cold, write-once archives, S3 Glacier Deep Archive costs pennies to a few dollars/month with zero hardware maintenance and true geographic separation (house fire/flood).
+- **Why local storage still matters beyond privacy:** High-churn workloads (Time Machine, rolling NVR footage, active ZFS snapshots) cannot use Glacier's 90–180 day minimum storage tiers and get pushed to S3 Standard; LAN restores are instant and **$0 egress** (vs. **$90/TB** S3 internet egress + retrieval fees); and local storage stays available when WAN/cloud access is down.
+
+#### Revisit Triggers (When to Un-Shelf the IronWolfs)
+
+1. **Ransomware-isolated local backup tier (available now)** → build Option C (Ryzen 3800X + RTC wake + pull-based `syncoid`/ZFS) for ~$15–$30 (1× used DDR4 stick) and ~$0.44/mo power.
+2. **Multi-TB active storage demand** (media library or multi-week 24/7 NVR retention) → install 1–4 drives in the main server.
+3. **24/7 continuous NVR write wear** → drop a single IronWolf into the main server to absorb continuous video writes off the MX500 SSDs.
+4. **Garage DS713+ drive or chassis failure** → use shelved 4TB IronWolfs as zero-cost drop-in replacements (or retire the DS713+ into Option C).
+
 ### Rack Power & Network Cabling Changes
 
 > [!NOTE] Cabling Timing (Parallel Build vs. Final Cutover)
