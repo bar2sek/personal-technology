@@ -167,39 +167,44 @@ alertmanager:
           repeat_interval: 1m
         - receiver: 'null'
           matchers: ['alertname = InfoInhibitor']
-        # sm-node-01 (docs/114, 2026-11-09) and pc-node-05 (docs/115, 2026-12-10)
-        # are long-term down/removed nodes. Their alerts go nowhere until the
-        # cluster is retired or a node returns. DELETE THESE ROUTES if restored.
-        # Node-labelled alerts: muted for sm-node-01 and pc-node-05 only.
+        # sm-node-01 (docs/114, 2026-11-09), pc-node-05 (docs/115, 2026-12-10),
+        # and pc-node-04 (docs/115, 2026-12-14) are long-term down/removed nodes.
+        # Their alerts go nowhere until the cluster is retired or a node returns.
+        # DELETE THESE ROUTES if restored.
+        # Node-labelled alerts: muted for sm-node-01, pc-node-04, and pc-node-05 only.
         - receiver: 'null'
-          matchers: ['node =~ sm-node-01|pc-node-05']
-        # Their Pending OSD deployments/pods (sm-node-01: 2,6,10; pc-node-05: 0,13,14).
+          matchers: ['node =~ sm-node-01|pc-node-04|pc-node-05']
+        # Their Pending OSD/mon/pinned-app deployments and pods
+        # (sm-node-01: 2,6,10; pc-node-05: 0,13,14; pc-node-04: 3,4,8,11,12,17,19,20, mon-l, airprint-bridge).
         - receiver: 'null'
-          matchers: ['deployment =~ rook-ceph-osd-(0|2|6|10|13|14)']
+          matchers: ['deployment =~ rook-ceph-osd-(0|2|3|4|6|8|10|11|12|13|14|17|19|20)|rook-ceph-mon-l|airprint-bridge']
         - receiver: 'null'
-          matchers: ['pod =~ rook-ceph-osd-(0|2|6|10|13|14)-.+']
+          matchers: ['pod =~ (rook-ceph-osd-(0|2|3|4|6|8|10|11|12|13|14|17|19|20)|rook-ceph-mon-l|airprint-bridge)-.+']
         # Their DaemonSet pods, by exact name: if one is ever recreated, the alert
         # comes back instead of a whole DaemonSet staying hidden.
         - receiver: 'null'
           matchers:
             - alertname = KubePodNotReady
-            - pod =~ kube-flannel-(s6xnn|xgfp2)|kube-proxy-(xfx97|742xw)|kube-prometheus-stack-prometheus-node-exporter-(67kk9|tcqvg)|rook-ceph.cephfs.csi.ceph.com-nodeplugin-(6p67v|pmc5t)
+            - pod =~ kube-flannel-(s6xnn|xgfp2|mm64g)|kube-proxy-(xfx97|742xw|4w56l)|kube-prometheus-stack-prometheus-node-exporter-(67kk9|tcqvg|tfcln)|rook-ceph.cephfs.csi.ceph.com-nodeplugin-(6p67v|pmc5t)
         # Trade-off: these have no node label, so they're muted for every node.
-        # Another node going down still alerts via KubeNodeUnreachable and
-        # KubeletInstanceUnreachable (not muted for other nodes).
+        # Remaining nodes (sm-node-02, sm-node-03) still alert via KubeNodeUnreachable
+        # and KubeletInstanceUnreachable.
         - receiver: 'null'
           matchers:
             - alertname =~ KubeDaemonSetRolloutStuck|KubeDaemonSetMisScheduled
             - daemonset =~ kube-flannel|kube-proxy|kube-prometheus-stack-prometheus-node-exporter|rook-ceph.cephfs.csi.ceph.com-nodeplugin|rook-ceph.rbd.csi.ceph.com-nodeplugin
         - receiver: 'null'
           matchers: ['alertname = TargetDown', 'job = kubelet']
-        # Expected Ceph alerts while pc-node-05's 3 OSDs are down with `noout` set
-        # during docs/115 consolidation. Trade-off: cluster-wide, so a second host
-        # losing OSDs won't page via these rules; CephHealthError, CephPGsInactive,
-        # CephPGUnavailableBlockingIO, CephMonDownQuorumAtRisk, CephOSDFull, and
-        # remaining-node KubeNodeUnreachable still alert normally.
+        # Expected Ceph alerts while running on 2 nodes (sm-node-02 + sm-node-03)
+        # with pc-node-04 and pc-node-05 powered off and `noout` set during
+        # docs/115 consolidation. Trade-off: cluster-wide, so CephHealthError,
+        # CephOSDFull, CephOSDNearFull, and remaining-node KubeNodeUnreachable
+        # remain the primary failure signals.
         - receiver: 'null'
-          matchers: ['alertname =~ CephHealthWarning|CephOSDHostDown|CephOSDDown|CephOSDDownHigh|CephPGsUnclean']
+          matchers: ['alertname =~ CephHealthWarning|CephOSDHostDown|CephOSDDown|CephOSDDownHigh|CephPGsUnclean|CephPGsInactive|CephPGNotDeepScrubbed|CephMonDown|CephMonDownQuorumAtRisk|CephFilesystemDegraded']
+        # Stuck Rook OSD prepare job while Ceph cluster reconciliation is blocked by offline hosts.
+        - receiver: 'null'
+          matchers: ['alertname = KubeJobNotCompleted', 'job_name = rook-ceph-osd-prepare-sm-node-03']
         # Loud, any time; reminds every 4h while still firing.
         - receiver: ntfy-critical
           matchers: ['severity = critical']

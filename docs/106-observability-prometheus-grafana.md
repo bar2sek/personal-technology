@@ -211,27 +211,30 @@ am alert add HomelabTestAlert severity=critical namespace=monitoring --end="$(da
   nix shell nixpkgs#prometheus-alertmanager -c amtool config routes test --config.file=am.yaml alertname=KubeNodeUnreachable severity=warning node=sm-node-01
   ```
 
-### Long-term muted nodes: sm-node-01 & pc-node-05 (2026-11-09, 2026-12-10)
+### Long-term muted nodes: sm-node-01, pc-node-05 & pc-node-04 (2026-11-09, 2026-12-10, 2026-12-15)
 
-`sm-node-01` is powered off on purpose ([[114-sm-node-01-sata-fault-osd6|docs/114]]) and `pc-node-05` was removed from the cluster during consolidation ([[115-single-node-hybrid-consolidation|docs/115]]). Instead of renewing `amtool` silences forever, `values.yaml` routes their alerts to the `null` receiver. The routes sit right after Watchdog/InfoInhibitor, before the ntfy routes; Alertmanager takes the first matching route, so these win.
+`sm-node-01` is powered off on purpose ([[114-sm-node-01-sata-fault-osd6|docs/114]]), and `pc-node-05` + `pc-node-04` were removed from the Talos cluster during single-node consolidation ([[115-single-node-hybrid-consolidation|docs/115]]). Instead of renewing `amtool` silences forever, `values.yaml` routes their alerts to the `null` receiver. The routes sit right after Watchdog/InfoInhibitor, before the ntfy routes; Alertmanager takes the first matching route, so these win.
 
 | Route matches | Mutes | Scope |
 | :--- | :--- | :--- |
-| `node =~ sm-node-01\|pc-node-05` | KubeNodeUnreachable, KubeletInstanceUnreachable, any other node-labelled alert | `sm-node-01` and `pc-node-05` only |
-| `deployment` / `pod =~ rook-ceph-osd-(0\|2\|6\|10\|13\|14)…` | ReplicasMismatch, PodNotReady for their out/down OSDs (`sm-node-01`: 2, 6, 10; `pc-node-05`: 0, 13, 14) | Those six OSDs |
+| `node =~ sm-node-01\|pc-node-04\|pc-node-05` | KubeNodeUnreachable, KubeletInstanceUnreachable, any other node-labelled alert | `sm-node-01`, `pc-node-04`, and `pc-node-05` only |
+| `deployment` / `pod =~ rook-ceph-osd-(0\|2\|3\|4\|6\|8\|10\|11\|12\|13\|14\|17\|19\|20)\|rook-ceph-mon-l\|airprint-bridge` | ReplicasMismatch, PodNotReady for their out/down OSDs, `mon-l`, and `pc-node-04`-pinned `airprint-bridge` | Those workloads only |
 | `KubePodNotReady` + exact pod names | Their Pending DaemonSet pods (flannel, kube-proxy, node-exporter, CephFS CSI) | Those pods; a recreated pod alerts again |
 | `KubeDaemonSet(RolloutStuck\|MisScheduled)` + those DaemonSets | The DaemonSets that are pods short | ⚠️ **All nodes** (no node label) |
 | `TargetDown` + `job = kubelet` | The kubelet scrape target being down | ⚠️ **All nodes** |
-| `alertname =~ CephHealthWarning\|CephOSDHostDown\|CephOSDDown\|CephOSDDownHigh\|CephPGsUnclean` | Expected Ceph alerts while `pc-node-05`'s 3 OSDs remain down with `noout` set | ⚠️ **All nodes (cluster-wide)** |
+| `alertname =~ CephHealthWarning\|CephOSDHostDown\|CephOSDDown\|CephOSDDownHigh\|CephPGsUnclean\|CephPGsInactive\|CephPGNotDeepScrubbed\|CephMonDown\|CephMonDownQuorumAtRisk\|CephFilesystemDegraded` | Expected Ceph alerts on 2 nodes (`sm-node-02`, `sm-node-03`) with `noout` set | ⚠️ **All nodes (cluster-wide)** |
+| `KubeJobNotCompleted` + `job_name = rook-ceph-osd-prepare-sm-node-03` | Stuck Rook OSD prepare job while offline hosts block Ceph reconciliation | That single job |
 
-**The trade-off:** the last three rows can't be narrowed to one node, so a stuck rollout of those DaemonSets, a second kubelet down, or a second host losing OSDs won't page through *those* rules. Remaining nodes (`pc-node-04`, `sm-node-02`, `sm-node-03`) still page through `KubeNodeUnreachable` and `KubeletInstanceUnreachable`, and critical Ceph alerts (`CephHealthError`, `CephPGsInactive`, `CephPGUnavailableBlockingIO`, `CephMonDownQuorumAtRisk`, `CephOSDFull`) remain active.
+**The trade-off:** the DaemonSet, `TargetDown`, and Ceph alertname rows are cluster-wide. Remaining nodes (`sm-node-02`, `sm-node-03`) still page through `KubeNodeUnreachable` and `KubeletInstanceUnreachable`, and critical Ceph signals (`CephHealthError`, `CephOSDFull`, `CephOSDNearFull`) plus Watchdog and Alertmanager send-failure alerts remain active.
 
 **Verified 2026-11-09 (`sm-node-01`):** `amtool check-config` SUCCESS; `routes test` sent `sm-node-01` alerts to `null` and the same alerts for `sm-node-02`/`pc-node-05`, `TargetDown` for node-exporter, Ceph critical, and Watchdog to their usual receivers. After `just monitoring-apply` and expiring the maintenance silences, live `/api/v2/alerts` listed all 18 `sm-node-01` alerts with receiver `null` and Watchdog → `healthchecks`.
 
 **Updated 2026-12-10 (`pc-node-05`):** Added `pc-node-05`, its OSDs (`0`, `13`, `14`), its DaemonSet pods, and the five expected `noout` Ceph alerts (`CephHealthWarning`, `CephOSDHostDown`, `CephOSDDown`, `CephOSDDownHigh`, `CephPGsUnclean`) so none leak through to `ntfy` while the legacy cluster remains live during `pc-node-04` consolidation.
 
+**Updated 2026-12-15 (`pc-node-04`):** Added `pc-node-04`, its 8 OSDs (`3`, `4`, `8`, `11`, `12`, `17`, `19`, `20`), `rook-ceph-mon-l`, `airprint-bridge` (pinned to `pc-node-04`), its DaemonSet pods (`mm64g`, `4w56l`, `tfcln`), the 2-node degraded Ceph alerts (`CephPGsInactive`, `CephPGNotDeepScrubbed`, `CephMonDown`, `CephMonDownQuorumAtRisk`, `CephFilesystemDegraded`), and the stuck `rook-ceph-osd-prepare-sm-node-03` job. Also resolves `AlertmanagerFailedToSendAlerts` / `AlertmanagerClusterFailedToSendAlerts` caused by the oversized 9-alert `rook-ceph` webhook payload hitting ntfy's HTTP 40041 size limit.
+
 > [!IMPORTANT]
-> **Delete these routes if either node returns**, then `just monitoring-apply`. Left in, they would hide real problems on those nodes and suppress cluster-wide OSD/health warnings.
+> **Delete these routes if any of these nodes return**, then `just monitoring-apply`. Left in, they would hide real problems on those nodes and suppress cluster-wide OSD/health warnings.
 
 **Adding a panel:** test the PromQL against Prometheus first (`kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090` and the `/api/v1/query` endpoint), then add it to the JSON and `kubectl apply` the ConfigMap. The sidecar reloads it within a minute.
 
