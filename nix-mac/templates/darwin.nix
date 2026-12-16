@@ -100,6 +100,7 @@ in
       "keymapp"
       "navigator"
       "obsidian"
+      "drawio"
       "appcleaner"
 
       # Media & Entertainment

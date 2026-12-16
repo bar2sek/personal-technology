@@ -344,6 +344,9 @@
         github.vscode-pull-request-github
         github.vscode-github-actions
 
+        # Diagrams
+        hediet.vscode-drawio
+
         # Languages & formatting
         dbaeumer.vscode-eslint
         esbenp.prettier-vscode

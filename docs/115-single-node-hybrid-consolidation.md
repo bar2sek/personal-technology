@@ -89,6 +89,13 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
 - **Benefits:** Removes 3 stateful containers (Authentik server, worker, and Postgres) from the `pc-node-04` Compose stack and eliminates `auth.bar2sek.com` as a local runtime dependency.
 - **Cutover boundary:** Leave Authentik and its Entra app registration (`bootstrap/azure/entra.tf`) untouched on the live Talos cluster until `pc-node-04` Grafana and Immich direct Entra OIDC logins are verified, then retire the Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
 
+### Remote Access: UDM-Pro Native WireGuard (Retire Cloudflare Tunnel & Tailscale)
+
+- **Decision (2026-12-16):** Retire `cloudflared`, all public Cloudflare Tunnel / Access routes, and Tailscale on the single-node server once cutover is complete. Remote access moves to the **UDM-Pro's built-in WireGuard VPN server** (1 cryptographically silent UDP port, zero third-party SaaS dependency, survives Ubuntu host reboots, native LAN DNS).
+- **Preserved `*.bar2sek.com` UX:** Cloudflare remains the authoritative DNS provider for **Dynamic DNS** (random/obfuscated DDNS hostname updated by the UDM-Pro), **Let's Encrypt DNS-01 wildcard certificates** (`*.bar2sek.com` via Caddy), and **Email Routing** (`@bar2sek.com`), with zero public HTTP ingress. Split-horizon UDM-Pro DNS + Apple WireGuard **On-Demand** (auto-connect off home Wi-Fi, auto-disconnect at home) gives seamless `*.bar2sek.com` HTTPS everywhere with zero app-level Access cookie friction.
+- **Fallback:** UniFi Teleport (built into UDM-Pro) remains available for rare UDP-blocking Wi-Fi networks, and Tailscale can be re-added via Ansible in minutes if GFiber ever introduces CGNAT.
+- **Cutover boundary:** Leave existing Kubernetes `cloudflared` and Tailscale pods untouched during the parallel build; retire the Cloudflare Tunnel, Access apps, and public tunnel CNAMEs in `infra-cloud-deployments/terraform/cloudflare` during Phase 5 decommission.
+
 ---
 
 ## 3. Target Architecture
@@ -96,7 +103,7 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
 ```mermaid
 graph TD
     subgraph LAN["Home Network & Power (Single UPS + Single 10G Switch)"]
-        UDMP["UDM-Pro Gateway (Router / DHCP / DNS / VLANs)"]
+        UDMP["UDM-Pro Gateway (Router / DHCP / Split DNS / WireGuard VPN)"]
         AGG["Single USW-Aggregation (10G SFP+ Core)"]
         SW1G["USW-24-G2 (1G LAN / IoT / Cameras)"]
         UPS1["Primary Rack UPS (ups-rack · 1500VA/900W)"]
@@ -107,7 +114,7 @@ graph TD
         OS["Minimal Host (cloud-init + Ansible + unattended-upgrades + SSM Agent + NUT)"]
         ZFS["ZFS Pool: tank (4x 2TB Crucial MX500 All-Flash + sanoid snapshots)"]
         DOCKER["Docker Compose Stack (HA, Immich, Actual, Grafana/Prom, ntfy, Frigate, CUPS, TeslaMate)"]
-        NET["Tailscale + Cloudflared Tunnel"]
+        NET["Caddy Reverse Proxy (CF DNS-01 *.bar2sek.com · Zero Public Ingress)"]
         OS --- ZFS
         OS --- DOCKER
         OS --- NET
@@ -261,7 +268,7 @@ This design integrates directly with the AWS Mini Enterprise foundation in [[420
 | **3. Encrypted Off-Site DR** | **Object-Locked S3 + Immich Deep Archive**: Nightly `restic` / `pg_dump` encrypted with `age` to S3 + monthly Immich Deep Archive tarballs ([[504-immich-photo-backup\|docs/504]]) | **~$0.50–$2.00/mo** *(already budgeted)* | Immutable ransomware-resilient cloud backups with Governance/Compliance Object Lock |
 | **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`**: Merged PRs assume scoped AWS OIDC role → trigger `ssm:SendCommand` on `pc-node-04` → `git pull` + Ansible + `docker compose up -d` | **$0.00/mo** | Secure CI/CD push to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
 | **5. Off-Prem Watchdog & Logs** | **CloudWatch Logs** (`auth.log`, NUT UPS events, backup logs, 14-day retention) + **EventBridge / Lambda / SNS** dead-man's switch | **$0.00–$0.50/mo** *(within 5 GB/mo CW free tier)* | Out-of-band alerting when house power or internet drops and local `ntfy`/Alertmanager cannot send |
-| **6. Hybrid Networking** | **Tailscale** for 24/7 private access; **Site-to-Site IPsec/BGP VPN (UDM-Pro ↔ TGW) + Route 53 Resolver** strictly in disposable `acct-aws-sandbox-lab` roots | **$0.00/mo idle** *(< $1/session when spun up & destroyed same day)* | Enterprise hybrid DNS and BGP routing without paying ~$32–$36/mo idle NAT/TGW fees ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 6) |
+| **6. Hybrid Networking** | **UDM-Pro WireGuard** (with Cloudflare DDNS + Apple On-Demand) for 24/7 private access; **Site-to-Site IPsec/BGP VPN (UDM-Pro ↔ TGW) + Route 53 Resolver** strictly in disposable `acct-aws-sandbox-lab` roots | **$0.00/mo idle** *(< $1/session when spun up & destroyed same day)* | Enterprise hybrid DNS and BGP routing without paying ~$32–$36/mo idle NAT/TGW fees ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 6) |
 
 ---
 
@@ -280,7 +287,7 @@ personal-technology/
 │   │   ├── playbook.yml               # Idempotent host baseline (UFW, unattended-upgrades, Docker, ZFS, sanoid, NUT, SSM, Roles Anywhere)
 │   │   └── roles/
 │   └── compose/
-│       ├── core/                      # Reverse proxy, Tailscale, Cloudflared, NUT exporter
+│       ├── core/                      # Reverse proxy (Caddy + CF DNS-01 wildcard TLS), NUT exporter
 │       ├── monitoring/                # Prometheus, Grafana, Alertmanager, ntfy, cAdvisor
 │       ├── home-automation/           # Home Assistant, ha-mcp, (future: Mosquitto, Zigbee2MQTT)
 │       ├── media-photos/              # Immich (server, ML, postgres, valkey), Frigate
@@ -344,7 +351,7 @@ personal-technology/
    - UFW firewall, SSH key-only auth, `unattended-upgrades`, time sync.
    - Docker Engine + Compose plugin (with Docker data-root configured cleanly and log rotation capped).
    - NUT (`upsd` + `upsmon`) installed and pre-configured for `ups-rack` (physical USB cable moves in Phase 5, so `omni-server` continues monitoring `ups-rack` until decommission).
-   - Tailscale + `cloudflared` tunnel + reverse proxy staged and tested over LAN/Tailscale before cutting over live hostnames from Kubernetes.
+   - Reverse proxy (Caddy with Cloudflare DNS-01 wildcard TLS for `*.bar2sek.com`) staged and tested over LAN and UDM-Pro WireGuard before cutting over live hostnames from Kubernetes.
    - Nightly `restic` / `pg_dump` backup timers targeting Garage Synology NAS (`10.0.1.223`) and AWS S3.
 
 ### Phase 4 — Stateful App Cutover & Verification (One Stack at a Time, ~2–5 Min HA Gap)
@@ -355,7 +362,7 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
    - Pre-pull container images and stage the Compose stack on `pc-node-04` (stopped).
    - Scale down `home-assistant` and `ha-mcp` in Kubernetes (`replicas=0`) so SQLite flushes its `-wal` cleanly with zero torn writes.
    - Copy the live `/config` directory (including `home-assistant_v2.db` up to the current minute) straight into `tank/apps/home-assistant`.
-   - Start the Compose stack on `pc-node-04`, switch its LAN/proxy/Cloudflare route, and verify Refoss EM16P/EM06P local RPC polling, Lennox S40 integration, and Energy dashboard continuity.
+   - Start the Compose stack on `pc-node-04`, switch its LAN/UDM-Pro DNS proxy route, and verify Refoss EM16P/EM06P local RPC polling, Lennox S40 integration, and Energy dashboard continuity.
 2. **Actual Budget:** Scale down in Kubernetes, sync/restore budget files, start in Compose, and verify sync.
 3. **Direct Entra ID OIDC (`bootstrap/azure/entra.tf`):** Add Entra ID app registrations for Grafana and Immich (reusing the zero-downtime secret rotation ring in [[415-entra-client-secret-rotation|docs/415]]). Do not migrate Authentik.
 4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana and phone alert delivery via `ntfy` (final 24h post-consolidation wattage verification happens after Phase 5 powers off the legacy nodes).
@@ -366,7 +373,7 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
 ### Phase 5 — Decommission Legacy Cluster & Rack Re-Cabling (Post-Cutover)
 
 1. Once all 24/7 workloads (especially Home Assistant, Immich, Actual Budget, and Monitoring) are verified healthy on `pc-node-04` with automated NAS + S3 backups succeeding, run `just lab-down` ([[112-cluster-cold-stop-start|docs/112]]) on the remaining Talos nodes (`sm-node-02`, `sm-node-03`, `pc-node-05`) so their disks stay cleanly frozen as a cold-rollback snapshot (2/3 Ceph replicas remain intact on `sm-node-02` + `sm-node-03`).
-2. Power off `omni-server`, `ups-storage` (`ups-02`), and the second `USW-Aggregation` switch.
+2. Power off `omni-server`, `ups-storage` (`ups-02`), and the second `USW-Aggregation` switch. Retire the legacy Cloudflare Tunnel, Access applications, and public tunnel CNAMEs in `infra-cloud-deployments/terraform/cloudflare` (keeping Cloudflare DNS, DNS-01 wildcard cert token, and Email Routing).
 3. Briefly power down `pc-node-04` (~2 minutes) to move its AC power onto `ups-rack` (`ups-01`) and connect the `ups-rack` USB cable directly to `pc-node-04`. *(Optionally read the Refoss `Furnace Room (9)` wattage during this brief window to record the true network-only baseline.)*
 4. Power `pc-node-04` back on, verify NUT (`ups-rack` telemetry) and Home Assistant auto-start cleanly, and confirm Refoss `Furnace Room (9)` 24h average drops to **~190–205 W**.
 

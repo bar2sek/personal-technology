@@ -49,6 +49,7 @@ Extensions are owned by home-manager (`programs.vscode` in `templates/home.nix`)
 | Infrastructure & cloud | `jnoortheen.nix-ide`, `hashicorp.terraform`, `ms-azuretools.vscode-docker` (+ `vscode-containers`), `ms-vscode-remote.remote-containers`, `ms-kubernetes-tools.vscode-kubernetes-tools`, `redhat.vscode-yaml` |
 | AWS | `amazonwebservices.aws-toolkit-vscode` |
 | GitHub | `github.vscode-pull-request-github`, `github.vscode-github-actions` |
+| Diagrams | `hediet.vscode-drawio` |
 | Languages & formatting | `dbaeumer.vscode-eslint`, `esbenp.prettier-vscode`, `golang.go`, `ms-python.python` (+ `vscode-pylance`, `debugpy`, `vscode-python-envs`) |
 
 > [!IMPORTANT]
