@@ -173,6 +173,7 @@ in
         "/Applications/Antigravity.app"
         "/Applications/Visual Studio Code.app"
         "/Applications/Ghostty.app"
+        "/Applications/draw.io.app"
         "/Applications/Nix Apps/OpenBoard.app"
         "/Applications/Obsidian.app"
         "/Applications/OrbStack.app"
