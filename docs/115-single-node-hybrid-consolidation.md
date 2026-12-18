@@ -96,6 +96,14 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
 - **Fallback:** UniFi Teleport (built into UDM-Pro) remains available for rare UDP-blocking Wi-Fi networks, and Tailscale can be re-added via Ansible in minutes if GFiber ever introduces CGNAT.
 - **Cutover boundary:** Leave existing Kubernetes `cloudflared` and Tailscale pods untouched during the parallel build; retire the Cloudflare Tunnel, Access apps, and public tunnel CNAMEs in `infra-cloud-deployments/terraform/cloudflare` during Phase 5 decommission.
 
+### Cloud Control Plane & Container Visibility: AWS SSM State Manager + Grafana + `lazydocker`
+
+- **Decision (2026-12-18):** Keep web dashboard sprawl to a minimum — do **not** deploy Portainer, Dockge, Dozzle, or Homepage (and avoid exposing the Docker socket to any web UI at all). Instead, split control-plane and visibility cleanly across tools already in the architecture:
+  - **GitHub + AWS SSM (Cloud Control Plane):** GitHub Actions OIDC → `ssm:SendCommand` pushes PR merges immediately, while a scheduled **AWS SSM State Manager Association** periodically converges `pc-node-04` back to `main` (`git pull` + `docker compose up -d --remove-orphans` + Ansible) for true drift self-healing and compliance reporting in the AWS Console.
+  - **Grafana + Prometheus + cAdvisor (Single Local Dashboard):** Main web dashboard for container up/down status, per-container CPU/RAM, host health, UPS telemetry, and energy trends.
+  - **`lazydocker` over AWS SSM Session Manager (Live TUI & Logs):** Audited, zero-inbound-port terminal view for real-time container inspection and log tailing whenever deep troubleshooting is needed.
+- **Why this wins:** Zero ClickOps drift, zero extra dashboard URLs to maintain, zero Docker socket proxy surface area, and full offline resilience (`pc-node-04` runs 100% locally if WAN/AWS is unavailable).
+
 ---
 
 ## 3. Target Architecture
@@ -121,7 +129,7 @@ graph TD
     end
 
     subgraph AWS_PROD["AWS: acct-aws-homelab-prod (< $10/mo Baseline)"]
-        SSM["AWS SSM Hybrid Activation (Session Mgr · Patch Mgr · Parameter Store)"]
+        SSM["AWS SSM Hybrid Activation (Session Mgr · State Mgr · Patch Mgr · Parameter Store)"]
         RA["IAM Roles Anywhere (Local CA Trust Anchor -> Short-Lived STS)"]
         S3["Object-Locked S3 Backups + Immich Deep Archive"]
         GHA["GitHub Actions OIDC -> ssm:SendCommand (Zero Inbound Ports)"]
@@ -263,10 +271,10 @@ This design integrates directly with the AWS Mini Enterprise foundation in [[420
 
 | Hybrid Capability | AWS & On-Prem Components | Est. Monthly Cost | Enterprise Pattern Practiced |
 | :--- | :--- | :---: | :--- |
-| **1. Hybrid Server Management** | **AWS SSM Hybrid Activation** (`amazon-ssm-agent` on `pc-node-04` registered as `mi-*` in `acct-aws-homelab-prod`): Session Manager (CloudTrail-audited shell with zero open SSH ports), Patch Manager + Inventory, SSM Parameter Store (Standard tier with `alias/aws/ssm`) | **$0/mo base** *(June 2026 removed paid Advanced Instances fee; pennies pay-as-you-go for active sessions/commands; Standard Parameter Store is free)* | Managing on-prem Linux fleets alongside EC2 using a unified AWS control plane and runtime secrets injection |
+| **1. Hybrid Server Management** | **AWS SSM Hybrid Activation** (`amazon-ssm-agent` on `pc-node-04` registered as `mi-*` in `acct-aws-homelab-prod`): Session Manager (CloudTrail-audited shell + `lazydocker` with zero open SSH ports), **State Manager Association** (scheduled drift reconciliation & compliance), Patch Manager + Inventory, SSM Parameter Store (Standard tier with `alias/aws/ssm`) | **$0/mo base** *(June 2026 removed paid Advanced Instances fee; pennies pay-as-you-go for active sessions/commands; Standard Parameter Store is free)* | Managing on-prem Linux fleets alongside EC2 using a unified AWS cloud control plane, drift compliance, and runtime secrets injection |
 | **2. Keyless Cloud Auth** | **AWS IAM Roles Anywhere**: Local OpenSSL / `step-ca` X.509 CA uploaded as Trust Anchor; `aws_signing_helper` mints temporary STS credentials for `pc-node-04` | **$0.00/mo** *(avoids AWS Private CA's $50–$400/mo fee)* | Eliminating all long-lived static IAM user keys on on-prem servers ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 5) |
 | **3. Encrypted Off-Site DR** | **Object-Locked S3 + Immich Deep Archive**: Nightly `restic` / `pg_dump` encrypted with `age` to S3 + monthly Immich Deep Archive tarballs ([[504-immich-photo-backup\|docs/504]]) | **~$0.50–$2.00/mo** *(already budgeted)* | Immutable ransomware-resilient cloud backups with Governance/Compliance Object Lock |
-| **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`**: Merged PRs assume scoped AWS OIDC role → trigger `ssm:SendCommand` on `pc-node-04` → `git pull` + Ansible + `docker compose up -d` | **$0.00/mo** | Secure CI/CD push to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
+| **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`** (immediate push on PR merge) + **AWS SSM State Manager Association** (scheduled drift self-healing back to `main`: `git pull` + Ansible + `docker compose up -d --remove-orphans`) | **$0.00/mo** | Secure CI/CD push + periodic drift reconciliation to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
 | **5. Off-Prem Watchdog & Logs** | **CloudWatch Logs** (`auth.log`, NUT UPS events, backup logs, 14-day retention) + **EventBridge / Lambda / SNS** dead-man's switch | **$0.00–$0.50/mo** *(within 5 GB/mo CW free tier)* | Out-of-band alerting when house power or internet drops and local `ntfy`/Alertmanager cannot send |
 | **6. Hybrid Networking** | **UDM-Pro WireGuard** (with Cloudflare DDNS + Apple On-Demand) for 24/7 private access; **Site-to-Site IPsec/BGP VPN (UDM-Pro ↔ TGW) + Route 53 Resolver** strictly in disposable `acct-aws-sandbox-lab` roots | **$0.00/mo idle** *(< $1/session when spun up & destroyed same day)* | Enterprise hybrid DNS and BGP routing without paying ~$32–$36/mo idle NAT/TGW fees ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 6) |
 
@@ -365,7 +373,7 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
    - Start the Compose stack on `pc-node-04`, switch its LAN/UDM-Pro DNS proxy route, and verify Refoss EM16P/EM06P local RPC polling, Lennox S40 integration, and Energy dashboard continuity.
 2. **Actual Budget:** Scale down in Kubernetes, sync/restore budget files, start in Compose, and verify sync.
 3. **Direct Entra ID OIDC (`bootstrap/azure/entra.tf`):** Add Entra ID app registrations for Grafana and Immich (reusing the zero-downtime secret rotation ring in [[415-entra-client-secret-rotation|docs/415]]). Do not migrate Authentik.
-4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana and phone alert delivery via `ntfy` (final 24h post-consolidation wattage verification happens after Phase 5 powers off the legacy nodes).
+4. **Monitoring & Alerting (`prometheus`, `grafana`, `alertmanager`, `cadvisor`, `nut-exporter`, `ntfy`):** Verify direct Entra ID OIDC login to Grafana, cAdvisor container status/resource panels, `lazydocker` on the host, and phone alert delivery via `ntfy` (final 24h post-consolidation wattage verification happens after Phase 5 powers off the legacy nodes).
 5. **Immich:** Scale down Kubernetes Immich before taking a final `pg_dump` + rsync delta of `immich-library` so no recent uploads are missed, restore into `tank/apps/immich`, switch Immich OAuth to direct Entra ID OIDC (web + iOS `app.immich:///oauth-callback`), verify iOS app upload, and wire automated NAS + S3 Deep Archive backups (completing [[504-immich-photo-backup|docs/504]] Phase 4). Once Grafana and Immich direct Entra OIDC logins are verified, retire the legacy Authentik Entra app registration and `auth.bar2sek.com` DNS/tunnel routes.
 6. **CUPS AirPrint:** Restore printer config and test print from iOS/macOS.
 7. **Frigate & TeslaMate:** Deploy when ready ([[507-frigate-nvr-cameras|docs/507]]).
@@ -380,7 +388,7 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
 ### Phase 6 — AWS Hybrid Integration
 
 1. Finish [[420-aws-mini-enterprise-architecture|docs/420]] Phases 0–4 (`acct-aws-homelab-prod` under the $10/month budget in [[421-aws-lab-cost-guardrails|docs/421]]).
-2. Register `pc-node-04` with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` via `aws sso login`, and configure Patch Manager baseline + Parameter Store secrets.
+2. Register `pc-node-04` with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` (`lazydocker` / shell) via `aws sso login`, and configure **State Manager Association** (scheduled Git/Compose drift reconciliation & compliance), Patch Manager baseline, and Parameter Store secrets.
 3. Deploy local X.509 CA + **IAM Roles Anywhere** Trust Anchor, migrate S3 backup jobs off static IAM keys (`aws_signing_helper`), and wire **GitHub Actions OIDC → `ssm:SendCommand`** deployment.
 4. Add the lightweight EventBridge/Lambda/SNS off-prem dead-man's switch.
 

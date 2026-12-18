@@ -51,7 +51,7 @@ Audited against the current `nix-mac/templates/` definitions:
 ## 3. Accepted Trade-Offs vs. `nix-darwin`
 
 - **No atomic `flake.lock` rollback:** `nix-darwin` pins every CLI package to exact commits and supports single-command generation rollbacks. With `Brewfile` + Ansible, rollbacks mean `git revert` + re-running `just switch`. Accepted: atomic OS rollbacks have never been needed on this workstation, and Git + idempotent Ansible still exceeds standard laptop setups.
-- **Convergent-on-run vs. read-only `/nix/store`:** Files like VS Code `settings.json` become normal files that Ansible resets to Git truth on each `just switch` run instead of blocking edits live via read-only store symlinks (critical dotfiles can still use `mode: "0444"` if desired).
+- **Convergent-on-run vs. read-only `/nix/store`:** Files like VS Code `settings.json`, `~/.zshrc`, `~/.config/ghostty/config`, and `~/Justfile` will be written with `mode: "0444"` (read-only guardrail) by default so accidental UI/manual edits are blocked between `just switch` runs, matching the `home-manager` read-only feel.
 - **Rolling Homebrew formulas:** Accepted — GUI casks and core cloud CLIs (`awscli`, `terraform`, `azure-cli`) already update via Homebrew today.
 
 ---
