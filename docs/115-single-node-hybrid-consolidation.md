@@ -158,13 +158,15 @@ graph TD
 
 ## 4. Hardware, Storage (All-Flash ZFS) & Rack Cabling Plan
 
-### Drive Allocation
+### Drive Allocation (Updated 2026-12-19 — Three-Machine Flash & HDD Map)
 
-| Role | Hardware | Details & Notes |
+| Machine / Role | Hardware | Details & Notes |
 | :--- | :--- | :--- |
-| **OS & Container Engine** | 1× **1TB Crucial P3 Plus NVMe** *(already in `pc-node-04`)* | Ubuntu Server LTS root (`/`), `/var/lib/docker`, swap/logs. *(Optional: mirror later with a 2nd spare NVMe from parked nodes.)* |
-| **All-Flash Data Pool (`tank`)** | **4× 2TB Crucial MX500 SATA SSDs** *(3 in `pc-node-04` + 1 pulled from already-parked `sm-node-01`)* | Pull the 4th MX500 from already-parked `sm-node-01` (not `sm-node-02`, which stays live serving Ceph during the parallel build). Verify SMART health before adding it, and avoid reusing any suspect SATA cable from `sm-node-01` ([[114-sm-node-01-sata-fault-osd6\|docs/114]]). |
-| **Removed & Shelved** | 4× old HDDs (3TB, 2TB, 2× 1TB) + 80GB Intel 320 boot SSD + 2× Intel 335 spares | Unplugged from `pc-node-04` to eliminate ~20–25 W spinning draw and keep Talos disks untouched for cold rollback. |
+| **24/7 Intel Server (`ASUS PRIME B760M-A AX D4`) — OS & Docker** | **1TB Crucial P3 Plus NVMe** + **1TB Crucial P3 NVMe** *(mirrored)* | Ubuntu Server LTS root (`/`), `/var/lib/docker`, swap/logs across both onboard PCIe 4.0 M.2 slots. Wipe old Ceph labels on the P3 (`wipefs -a`). |
+| **24/7 Intel Server — All-Flash Data Pool (`tank`)** | **4× or 6× 2TB Crucial MX500 SATA SSDs** *(native SATA only)* | Start cutover with 4 free MX500s (3 from `pc-node-04` + 1 from parked `sm-node-01`, SMART-checked; avoid suspect `sm-node-01` SATA cables per [[114-sm-node-01-sata-fault-osd6\|docs/114]]). If the B760M board has **6 native SATA ports**, expand to **6× MX500 (RAIDZ2, ~7.3 TiB)** after `just lab-down`; if **4 native SATA ports**, stay at **4× MX500 (RAIDZ1, ~5.5 TiB)** and **do not add a PCIe SATA card** (preserves Intel deep C-states; keep the other 2× MX500 as instant cold spares). |
+| **Garage Ryzen 3800X NAS** | **1TB Sabrent Rocket NVMe** (OS) + **4× 4TB IronWolf** (RAIDZ1) + **2× 2TB MX500** (`special` vdev mirror) | Pull-only nightly RTC-wake backup vault (~10.9 TiB). The mirrored MX500 `special` vdev accelerates ZFS metadata, `syncoid`/`restic` scans, and monthly scrubs so the box finishes and powers off sooner. *(Verify AM4 M.2 slot does not disable SATA 5/6.)* |
+| **Gaming PC (`pc-node-05`)** | **2× 2TB Sabrent NVMe** *(from `sm-node-01` + `sm-node-02`)* | **4TB** all-Sabrent TLC NVMe for bare-metal Omarchy OS + game library (zero SATA bays in mITX case). |
+| **Cold Spares (Shelved)** | 2× 180GB Intel 335, 240GB Kingston SQ500S3, 80GB Intel 320, 250GB MX500, 4× old HDDs *(+ 2× 2TB MX500 if B760M has 4 SATA)* | Kept offline as zero-wait replacements and cold Talos rollback media. |
 
 > [!WARNING] Ceph BlueStore Label Hygiene Before `zpool create`
 > Per [[110-ephemeral-var-migration|docs/110]], Ceph Squid writes backup BlueStore labels at 1, 10, 100, and 1000 GiB offsets. Run `wipefs -a` (and `blkdiscard` on SSDs / zero offsets if needed) on each MX500 before creating the ZFS pool so stale Ceph signatures cannot interfere with partitioning or device discovery.
@@ -203,7 +205,7 @@ graph TD
 >   - **2× 16 GB (32 GB)** in the **24/7 basement Intel server** (clean dual-channel, saves ~2–4 W idle vs. 4 DIMMs, ample headroom over the ~6–10 GB Docker stack + all-flash ZFS ARC).
 >   - **1× 16 GB** in the **garage Ryzen 3800X** backup box.
 >   - **1× 16 GB** kept as a cold spare.
-> - **Reused at $0:** Ryzen 7 3800X + mATX AM4 motherboard, freed PSU, old ATI GPU, spare mATX case, shelved spare SSD for OS boot, garage Ethernet switch, and 4× 4TB IronWolf `ST4000VN008` drives.
+> - **Reused at $0:** Ryzen 7 3800X + mATX AM4 motherboard (6 SATA + M.2), freed PSU, old ATI GPU, spare mATX case, **1TB Sabrent Rocket NVMe** (from `pc-node-05`) for Ubuntu OS boot, **2× 2TB Crucial MX500s** as a ZFS `special` vdev mirror (faster metadata/scrubs so nightly runs finish sooner), garage Ethernet switch, and **4× 4TB IronWolf `ST4000VN008`** drives.
 > - **3-2-1-1 Role Split:** Basement Intel (24/7 all-flash primary) → Garage Ryzen (~10.9 TiB ZFS RAIDZ1 pull-only cyber-vault, offline ~22 hrs/day, zero-egress restores) → AWS S3 Object Lock + Deep Archive (small crown-jewel geographic offsite copy for fire/flood/tornado, kept lean at pennies/month).
 
 #### Power Baseline (`ST4000VN008`, 5900 RPM)
@@ -394,8 +396,8 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
 
 ### Phase 7 — Reclaim `pc-node-05` as Standalone Gaming Desktop
 
-1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs and 1TB Crucial P3 Ceph NVMe (label and shelve as spare capacity).
-2. Keep its 1TB Sabrent Rocket NVMe (and 240GB Kingston SATA SSD if desired) for bare-metal Bazzite / Windows gaming with the RTX 4070, powered on only when gaming.
+1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs (move to the garage Ryzen 3800X pull-backup NAS ZFS RAIDZ1 pool), 240GB Kingston SQ500S3 SATA SSD (shelve as cold spare), 1TB Crucial P3 NVMe (paired with the 1TB Crucial P3 Plus for mirrored Ubuntu/Docker OS on the 24/7 Intel server), and 1TB Sabrent Rocket NVMe (moves to the garage Ryzen 3800X NAS as its Ubuntu OS boot drive).
+2. Run **4TB all-Sabrent TLC NVMe** in `pc-node-05` for bare-metal Omarchy gaming with the RTX 4070 (powered on only when gaming): **2× 2TB Sabrent NVMe** (pulled from decommissioned `sm-node-01` and `sm-node-02`, wiped of old Ceph BlueStore labels via `wipefs -a`) for Omarchy OS + game library. *(Garage Ryzen NAS boots Ubuntu off the freed 1TB Sabrent Rocket NVMe and uses 2× 2TB Crucial MX500s as a ZFS `special` vdev mirror on its 4× IronWolf RAIDZ1 pool; the old 2× 180GB Intel 335s are retired to cold spares.)*
 
 ---
 
