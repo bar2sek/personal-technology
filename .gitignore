@@ -75,6 +75,7 @@ secrets.yaml
 # Invariant: for every tracked `X.example.Y`, the file `X.Y` must be ignored.
 *-secret.yaml
 *-secrets.yaml
+host/cloud-init/*/user-data
 kubernetes/infrastructure/tailscale/operator-oauth.yaml
 bootstrap/backend-config.tf
 *.sops.yaml.dec

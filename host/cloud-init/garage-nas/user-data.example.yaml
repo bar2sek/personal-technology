@@ -1,0 +1,52 @@
+#cloud-config
+# Ubuntu 24.04 LTS (Noble) autoinstall template for garage-nas (Ryzen 7 3800X).
+# Render locally to gitignored `user-data` before booting (see ../README.md).
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: America/Chicago
+
+  identity:
+    hostname: garage-nas
+    username: admin
+    password: "__PASSWORD_HASH__"
+
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "__SSH_PUBKEY__"
+
+  network:
+    version: 2
+    ethernets:
+      all-en:
+        match:
+          name: "en*"
+        dhcp4: true
+        optional: true
+
+  # Strictly target ONLY the single NVMe boot drive (/dev/nvme0n1).
+  # All SATA drives (/dev/sd* — MX500s and IronWolfs) remain untouched.
+  storage:
+    layout:
+      name: lvm
+      sizing-policy: all
+      match:
+        path: /dev/nvme0n1
+
+  packages:
+    - ca-certificates
+    - curl
+    - nvme-cli
+    - python3
+    - smartmontools
+    - unattended-upgrades
+    - zfsutils-linux
+
+  late-commands:
+    - curtin in-target --target=/target -- sh -c 'echo "admin ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-admin && chmod 0440 /etc/sudoers.d/90-admin'
+
+  shutdown: reboot

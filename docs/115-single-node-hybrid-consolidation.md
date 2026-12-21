@@ -1,11 +1,11 @@
 ---
-title: "Single-Node Consolidation: pc-node-04 (Ubuntu + Ansible + Docker Compose + AWS Hybrid)"
+title: "Single-Node Consolidation: uCore (bootc) + Docker Compose + AWS Hybrid"
 date: 2026-12-09
 tags:
   - homelab/architecture
   - homelab/power
-  - linux/ubuntu
-  - ansible
+  - linux/bootc
+  - linux/ucore
   - docker
   - storage/zfs
   - aws/hybrid
@@ -15,10 +15,10 @@ status: in-progress
 aliases:
   - "Single-Node Consolidation"
   - "pc-node-04 Migration"
-  - "Ubuntu Docker AWS Hybrid"
+  - "uCore bootc Docker AWS Hybrid"
 ---
 
-# ⚡ Single-Node Consolidation: `pc-node-04` (Ubuntu + `cloud-init` + Ansible + Docker Compose + AWS Hybrid)
+# ⚡ Single-Node Consolidation: Universal Blue `uCore` (`bootc`) + Butane/Ignition + Docker Compose + AWS Hybrid
 
 > [!IMPORTANT]
 > **Status (`in-progress`, decided 2026-12-09, cutover sequence updated 2026-12-10):** The remaining Talos nodes (`sm-node-02`, `sm-node-03`, `pc-node-05`) stay live while `pc-node-04` is rebuilt in parallel so **Home Assistant keeps collecting Refoss + Lennox S40 energy telemetry continuously** (~2–5 minute cutover gap). Legacy cluster decommission happens only after `pc-node-04` cutover and backups are verified complete, at **$0 new hardware spend**.
@@ -71,17 +71,25 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
 | `pc-node-04` old HDDs (3TB, 2TB, 2× 1TB) | Unplugged and shelved intact | ~20–25 W |
 | `pc-node-05` (Ryzen 7600 + RTX 4070) | Leaves the 24/7 cluster permanently; reclaimed as an on-demand bare-metal desktop gaming PC | ~60–75 W |
 
-### Host OS & Container Runtime: Ubuntu Server LTS + `cloud-init` + Ansible + Docker Compose
+### Host OS & Container Runtime: Universal Blue `uCore` (`bootc`) + Butane/Ignition + Docker Compose
 
-- **Why Ubuntu + `cloud-init` + Ansible + Docker Compose:** Maximum enterprise/career alignment, fully declarative configuration in Git, native ZFS support, and zero VM overhead on Linux.
-- **Why Docker Compose works here without the overhead seen on macOS:** On macOS, Docker requires booting a hidden Linux VM (hypervisor memory reservation, virtual disk, file-sharing translation), which is why `nix-darwin` + `home-manager` remains the cleaner choice for the Mac workstation. On Linux, containers are native kernel-isolated processes (namespaces/cgroups) with virtually zero CPU or RAM overhead.
+- **Decision (2026-12-21 — Switched from Ubuntu Server LTS + `cloud-init` + Ansible):** Adopt **Universal Blue `uCore` (`bootc`)** with a small custom `Containerfile` built weekly in **GitHub Actions** (pushing a signed OCI OS image to GHCR/ECR) and one-time **Butane/Ignition** bare-metal provisioning across both the 24/7 Intel server and the garage Ryzen 3800X NAS.
+- **Why `uCore` (`bootc`) wins over Ubuntu + Ansible here:**
+  - **100% declarative & immutable rootfs:** Eliminates mutable `apt` drift, half-applied upgrades, and configuration-management snowflakes. Instant `bootc rollback` to the prior boot slot if an update ever misbehaves.
+  - **CI-matched, signed OpenZFS + kernel:** Upstream `uCore` compiles and signs OpenZFS against the exact kernel in CI—no risk of a kernel update breaking ZFS DKMS modules on reboot.
+  - **Cleaner patching for the RTC-wake NAS:** `bootc-fetch-apply-updates` stages new OS layers quietly into the inactive boot slot during the nightly ~2-hour backup window, and the next nightly RTC wake boots cleanly into the new OS (zero risk of `poweroff` interrupting an in-flight `apt` upgrade).
+  - **Golden Image CI/CD replaces AWS SSM Patch Manager:** Weekly GitHub Actions rebuilds (`Containerfile` → Trivy CVE scan → signed GHCR image → `bootc` atomic rollout) mirror **RHEL Image Mode** and **AWS Bottlerocket** while keeping AWS **SSM Session Manager**, **State Manager**, and **IAM Roles Anywhere** intact.
+  - **Zero VM overhead on Linux:** Like Ubuntu, Docker/Podman containers run natively on the Linux kernel (unlike macOS Docker Desktop, which is why `nix-darwin` + `home-manager` stays on the Mac). `uCore` includes Docker Engine out of the box, keeping Compose files portable.
+- **Trade-offs accepted upfront:**
+  - **One-time Butane/Ignition provisioning** instead of Ubuntu's TUI installer (including mirrored NVMe root via `mdadm` on the Intel box).
+  - **SELinux enforcing:** Compose bind mounts require `:Z`/`:z` labels and hardware passthrough (USB UPS for NUT, `/dev/dri` for Intel iGPU) may need a one-time SELinux policy check.
+  - **Weekly CI pipeline ownership:** Small GitHub Actions workflow builds the custom image (`uCore` base + `amazon-ssm-agent`, `nut`, `sanoid`/`syncoid`, `lazydocker`); upstream package changes fail loudly in CI *before* touching live servers.
 - **Alternatives evaluated and set aside:**
+  - **Ubuntu Server LTS + `cloud-init` + Ansible + SSM Patch Manager:** Classic enterprise standard and lowest day-1 friction, but keeps a mutable `apt` rootfs and requires ongoing Ansible host-state maintenance when Ansible itself is not the primary learning goal.
   - **Talos + Rook-Ceph:** Unnecessary complexity and resource overhead on a single node when Kubernetes is not part of day-to-day career work.
   - **Proxmox VE:** Useful for multi-OS VMs and UI snapshots, but adds an extra hypervisor layer and lacks clean end-to-end declarativeness when every workload is a container.
   - **Home Assistant OS (HAOS):** Adds the Supervisor/Add-on store, where every add-on is just a Docker container underneath. Keeping Home Assistant containerized in Compose keeps companion services (MQTT, Zigbee2MQTT, `ha-mcp`) declarative in Git.
-  - **NixOS:** Shares ~85% of the `nix-darwin` mental model, but sees almost no enterprise adoption compared to Ubuntu/Debian + Ansible + Docker Compose.
-  - **Universal Blue `uCore` / Fedora CoreOS (`bootc`):** Strong atomic/immutable container host with built-in ZFS, kept as a viable future alternative if host maintenance ever feels burdensome.
-- **Mitigating the loss of an atomic rootfs (`apt` vs. Talos):** Keep the Ubuntu host strictly minimal — **zero applications installed directly on the host**. Only Docker Engine, ZFS, `amazon-ssm-agent`, and NUT run on bare metal, patched automatically via `unattended-upgrades` and audited/scheduled via **AWS SSM Patch Manager**.
+  - **NixOS:** Shares ~85% of the `nix-darwin` mental model, but sees almost no enterprise adoption compared to `bootc` / RHEL Image Mode.
 
 ### Identity & SSO: Direct Microsoft Entra ID (Retire Authentik)
 
@@ -99,7 +107,7 @@ While the multi-node Talos + Rook-Ceph cluster provides a true local cloud, live
 ### Cloud Control Plane & Container Visibility: AWS SSM State Manager + Grafana + `lazydocker`
 
 - **Decision (2026-12-18):** Keep web dashboard sprawl to a minimum — do **not** deploy Portainer, Dockge, Dozzle, or Homepage (and avoid exposing the Docker socket to any web UI at all). Instead, split control-plane and visibility cleanly across tools already in the architecture:
-  - **GitHub + AWS SSM (Cloud Control Plane):** GitHub Actions OIDC → `ssm:SendCommand` pushes PR merges immediately, while a scheduled **AWS SSM State Manager Association** periodically converges `pc-node-04` back to `main` (`git pull` + `docker compose up -d --remove-orphans` + Ansible) for true drift self-healing and compliance reporting in the AWS Console.
+  - **GitHub + AWS SSM (Cloud Control Plane):** GitHub Actions builds and signs the `uCore` (`bootc`) OS image weekly (replacing OS patch management), while GitHub Actions OIDC → `ssm:SendCommand` pushes Compose PR merges immediately and a scheduled **AWS SSM State Manager Association** periodically converges the Compose stack back to `main` (`git pull` + `docker compose up -d --remove-orphans`) for drift self-healing and compliance reporting in the AWS Console.
   - **Grafana + Prometheus + cAdvisor (Single Local Dashboard):** Main web dashboard for container up/down status, per-container CPU/RAM, host health, UPS telemetry, and energy trends.
   - **`lazydocker` over AWS SSM Session Manager (Live TUI & Logs):** Audited, zero-inbound-port terminal view for real-time container inspection and log tailing whenever deep troubleshooting is needed.
 - **Why this wins:** Zero ClickOps drift, zero extra dashboard URLs to maintain, zero Docker socket proxy surface area, and full offline resilience (`pc-node-04` runs 100% locally if WAN/AWS is unavailable).
@@ -118,8 +126,8 @@ graph TD
         GARAGE["Garage Synology DS713+ (Tier 3 Local Backups + Time Machine)"]
     end
 
-    subgraph HOST["pc-node-04 (Ubuntu Server LTS · Ryzen 7 3800X · 64GB DDR4 · All-Flash)"]
-        OS["Minimal Host (cloud-init + Ansible + unattended-upgrades + SSM Agent + NUT)"]
+    subgraph HOST["24/7 Intel Server (uCore bootc · 32GB DDR4 · All-Flash)"]
+        OS["Immutable Host (Butane/Ignition + GH Actions bootc Image + SSM Agent + NUT)"]
         ZFS["ZFS Pool: tank (4x 2TB Crucial MX500 All-Flash + sanoid snapshots)"]
         DOCKER["Docker Compose Stack (HA, Immich, Actual, Grafana/Prom, ntfy, Frigate, CUPS, TeslaMate)"]
         NET["Caddy Reverse Proxy (CF DNS-01 *.bar2sek.com · Zero Public Ingress)"]
@@ -129,7 +137,7 @@ graph TD
     end
 
     subgraph AWS_PROD["AWS: acct-aws-homelab-prod (< $10/mo Baseline)"]
-        SSM["AWS SSM Hybrid Activation (Session Mgr · State Mgr · Patch Mgr · Parameter Store)"]
+        SSM["AWS SSM Hybrid Activation (Session Mgr · State Mgr · Inventory · Parameter Store)"]
         RA["IAM Roles Anywhere (Local CA Trust Anchor -> Short-Lived STS)"]
         S3["Object-Locked S3 Backups + Immich Deep Archive"]
         GHA["GitHub Actions OIDC -> ssm:SendCommand (Zero Inbound Ports)"]
@@ -162,10 +170,10 @@ graph TD
 
 | Machine / Role | Hardware | Details & Notes |
 | :--- | :--- | :--- |
-| **24/7 Intel Server (`ASUS PRIME B760M-A AX D4`) — OS & Docker** | **1TB Crucial P3 Plus NVMe** + **1TB Crucial P3 NVMe** *(mirrored)* | Ubuntu Server LTS root (`/`), `/var/lib/docker`, swap/logs across both onboard PCIe 4.0 M.2 slots. Wipe old Ceph labels on the P3 (`wipefs -a`). |
+| **24/7 Intel Server (`ASUS PRIME B760M-A AX D4`) — OS & Docker** | **1TB Crucial P3 Plus NVMe** + **1TB Crucial P3 NVMe** *(mirrored)* | Universal Blue `uCore` (`bootc`) root (`/`), `/var/lib/docker`, logs across both onboard PCIe 4.0 M.2 slots (`mdadm` RAID1 via Butane/Ignition). Wipe old Ceph labels on the P3 (`wipefs -a`). |
 | **24/7 Intel Server — All-Flash Data Pool (`tank`)** | **4× or 6× 2TB Crucial MX500 SATA SSDs** *(native SATA only)* | Start cutover with 4 free MX500s (3 from `pc-node-04` + 1 from parked `sm-node-01`, SMART-checked; avoid suspect `sm-node-01` SATA cables per [[114-sm-node-01-sata-fault-osd6\|docs/114]]). If the B760M board has **6 native SATA ports**, expand to **6× MX500 (RAIDZ2, ~7.3 TiB)** after `just lab-down`; if **4 native SATA ports**, stay at **4× MX500 (RAIDZ1, ~5.5 TiB)** and **do not add a PCIe SATA card** (preserves Intel deep C-states; keep the other 2× MX500 as instant cold spares). |
 | **Garage Ryzen 3800X NAS** | **1TB Sabrent Rocket NVMe** (OS) + **4× 4TB IronWolf** (RAIDZ1) + **2× 2TB MX500** (`special` vdev mirror) | Pull-only nightly RTC-wake backup vault (~10.9 TiB). The mirrored MX500 `special` vdev accelerates ZFS metadata, `syncoid`/`restic` scans, and monthly scrubs so the box finishes and powers off sooner. *(Verify AM4 M.2 slot does not disable SATA 5/6.)* |
-| **Gaming PC (`pc-node-05`)** | **2× 2TB Sabrent NVMe** *(from `sm-node-01` + `sm-node-02`)* | **4TB** all-Sabrent TLC NVMe for bare-metal Omarchy OS + game library (zero SATA bays in mITX case). |
+| **Gaming PC (`pc-node-05`)** | **2× 2TB Sabrent NVMe** *(from `sm-node-01` + `sm-node-02`)* | **4TB** all-Sabrent TLC NVMe for bare-metal **Bazzite (`bootc`, NVIDIA)** OS + game library (unified Universal Blue fleet with the two `uCore` servers; zero SATA bays in mITX case). |
 | **Cold Spares (Shelved)** | 2× 180GB Intel 335, 240GB Kingston SQ500S3, 80GB Intel 320, 250GB MX500, 4× old HDDs *(+ 2× 2TB MX500 if B760M has 4 SATA)* | Kept offline as zero-wait replacements and cold Talos rollback media. |
 
 > [!WARNING] Ceph BlueStore Label Hygiene Before `zpool create`
@@ -205,7 +213,7 @@ graph TD
 >   - **2× 16 GB (32 GB)** in the **24/7 basement Intel server** (clean dual-channel, saves ~2–4 W idle vs. 4 DIMMs, ample headroom over the ~6–10 GB Docker stack + all-flash ZFS ARC).
 >   - **1× 16 GB** in the **garage Ryzen 3800X** backup box.
 >   - **1× 16 GB** kept as a cold spare.
-> - **Reused at $0:** Ryzen 7 3800X + mATX AM4 motherboard (6 SATA + M.2), freed PSU, old ATI GPU, spare mATX case, **1TB Sabrent Rocket NVMe** (from `pc-node-05`) for Ubuntu OS boot, **2× 2TB Crucial MX500s** as a ZFS `special` vdev mirror (faster metadata/scrubs so nightly runs finish sooner), garage Ethernet switch, and **4× 4TB IronWolf `ST4000VN008`** drives.
+> - **Reused at $0:** Ryzen 7 3800X + mATX AM4 motherboard (6 SATA + M.2), freed PSU, old ATI GPU, spare mATX case, **1TB Sabrent Rocket NVMe** (from `pc-node-05`) for `uCore` (`bootc`) OS boot, **2× 2TB Crucial MX500s** as a ZFS `special` vdev mirror (faster metadata/scrubs so nightly runs finish sooner), garage Ethernet switch, and **4× 4TB IronWolf `ST4000VN008`** drives.
 > - **3-2-1-1 Role Split:** Basement Intel (24/7 all-flash primary) → Garage Ryzen (~10.9 TiB ZFS RAIDZ1 pull-only cyber-vault, offline ~22 hrs/day, zero-egress restores) → AWS S3 Object Lock + Deep Archive (small crown-jewel geographic offsite copy for fire/flood/tornado, kept lean at pennies/month).
 
 #### Power Baseline (`ST4000VN008`, 5900 RPM)
@@ -226,7 +234,7 @@ graph TD
 | **Upfront Hardware** | **$0** *(needs 4× 3.5" bays + native SATA)* | **$500–$600** *(~17.5-yr power payback vs. owned Ryzen; avoid newer Synology Plus drive locks)* | **~$80 total** *(be quiet! Pure Power 12 650W upgrades 24/7 Intel PSU; reuses existing 4×16 GB DDR4 split 2×16 GB Intel / 1×16 GB Ryzen / 1×16 GB spare, plus Ryzen 3800X, mATX board, freed PSU, old ATI GPU, spare $0 mATX case)* |
 | **Net Power Impact** | +18–20 W spinning (~$1.65/mo) | ~28–33 W spinning / ~12–17 W hibernating (~$1.30–$2.90/mo; roughly a wash replacing DS713+) | **~5 W avg (~$0.44/mo)** *(~60 W × ~2 hrs/night; off ~22 hrs/day)* |
 | **Failure Domain & Security** | Same chassis/room as primary flash pool *(no DR or ransomware gain)* | Off-host garage DR (~10.9 TiB usable) + optional offsite DS713+ *(caveat: 2013 DS713+ capped at DSM 7.1.1)* | **Strongest local DR + ransomware isolation:** physically powered off 22+ hrs/day + **pull-based** backups (main server holds zero credentials to the backup box) |
-| **Best Fit** | Bulk **active** workloads (24/7 NVR, media library) | Compact turnkey appliance / 24/7 SMB & Time Machine | **Preferred backup tier:** zero-egress ~10.9 TiB ZFS backup target managed with the same Ubuntu + Ansible + `syncoid` tooling |
+| **Best Fit** | Bulk **active** workloads (24/7 NVR, media library) | Compact turnkey appliance / 24/7 SMB & Time Machine | **Preferred backup tier:** zero-egress ~10.9 TiB ZFS backup target managed with the same `uCore` (`bootc`) + `syncoid` tooling |
 
 #### Scheduled Pull-Based Backup Design (Option C — RTC Wake)
 
@@ -273,10 +281,10 @@ This design integrates directly with the AWS Mini Enterprise foundation in [[420
 
 | Hybrid Capability | AWS & On-Prem Components | Est. Monthly Cost | Enterprise Pattern Practiced |
 | :--- | :--- | :---: | :--- |
-| **1. Hybrid Server Management** | **AWS SSM Hybrid Activation** (`amazon-ssm-agent` on `pc-node-04` registered as `mi-*` in `acct-aws-homelab-prod`): Session Manager (CloudTrail-audited shell + `lazydocker` with zero open SSH ports), **State Manager Association** (scheduled drift reconciliation & compliance), Patch Manager + Inventory, SSM Parameter Store (Standard tier with `alias/aws/ssm`) | **$0/mo base** *(June 2026 removed paid Advanced Instances fee; pennies pay-as-you-go for active sessions/commands; Standard Parameter Store is free)* | Managing on-prem Linux fleets alongside EC2 using a unified AWS cloud control plane, drift compliance, and runtime secrets injection |
+| **1. Hybrid Server Management** | **AWS SSM Hybrid Activation** (`amazon-ssm-agent` baked into custom `uCore` `bootc` image, registered as `mi-*` in `acct-aws-homelab-prod`): Session Manager (CloudTrail-audited shell + `lazydocker` with zero open SSH ports), **State Manager Association** (scheduled Compose drift reconciliation & compliance), Inventory, SSM Parameter Store (Standard tier with `alias/aws/ssm`). *OS patching is handled declaratively by weekly GitHub Actions `bootc` image rebuilds + Trivy CVE scans.* | **$0/mo base** *(June 2026 removed paid Advanced Instances fee; pennies pay-as-you-go for active sessions/commands; Standard Parameter Store is free)* | Managing immutable on-prem Linux fleets alongside EC2 using a unified AWS cloud control plane, Golden Image CI/CD, and runtime secrets injection |
 | **2. Keyless Cloud Auth** | **AWS IAM Roles Anywhere**: Local OpenSSL / `step-ca` X.509 CA uploaded as Trust Anchor; `aws_signing_helper` mints temporary STS credentials for `pc-node-04` | **$0.00/mo** *(avoids AWS Private CA's $50–$400/mo fee)* | Eliminating all long-lived static IAM user keys on on-prem servers ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 5) |
 | **3. Encrypted Off-Site DR** | **Object-Locked S3 + Immich Deep Archive**: Nightly `restic` / `pg_dump` encrypted with `age` to S3 + monthly Immich Deep Archive tarballs ([[504-immich-photo-backup\|docs/504]]) | **~$0.50–$2.00/mo** *(already budgeted)* | Immutable ransomware-resilient cloud backups with Governance/Compliance Object Lock |
-| **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`** (immediate push on PR merge) + **AWS SSM State Manager Association** (scheduled drift self-healing back to `main`: `git pull` + Ansible + `docker compose up -d --remove-orphans`) | **$0.00/mo** | Secure CI/CD push + periodic drift reconciliation to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
+| **4. Zero-Port GitOps Deploy** | **GitHub Actions OIDC → `ssm:SendCommand`** (immediate Compose push on PR merge) + **AWS SSM State Manager Association** (scheduled drift self-healing back to `main`: `git pull` + `docker compose up -d --remove-orphans`) + **GitHub Actions → GHCR → `bootc`** (weekly atomic OS image updates) | **$0/mo** | Secure CI/CD push + periodic drift reconciliation + Golden Image OS updates to private on-prem hosts without opening inbound firewall ports or running a 24/7 runner |
 | **5. Off-Prem Watchdog & Logs** | **CloudWatch Logs** (`auth.log`, NUT UPS events, backup logs, 14-day retention) + **EventBridge / Lambda / SNS** dead-man's switch | **$0.00–$0.50/mo** *(within 5 GB/mo CW free tier)* | Out-of-band alerting when house power or internet drops and local `ntfy`/Alertmanager cannot send |
 | **6. Hybrid Networking** | **UDM-Pro WireGuard** (with Cloudflare DDNS + Apple On-Demand) for 24/7 private access; **Site-to-Site IPsec/BGP VPN (UDM-Pro ↔ TGW) + Route 53 Resolver** strictly in disposable `acct-aws-sandbox-lab` roots | **$0.00/mo idle** *(< $1/session when spun up & destroyed same day)* | Enterprise hybrid DNS and BGP routing without paying ~$32–$36/mo idle NAT/TGW fees ([[420-aws-mini-enterprise-architecture\|docs/420]] Phase 6) |
 
@@ -288,14 +296,18 @@ All host provisioning, configuration management, container stacks, and cloud inf
 
 ```text
 personal-technology/
+├── .github/workflows/
+│   └── build-bootc-fleet.yml          # Weekly matrix build + Trivy CVE scan + signed push to GHCR (uCore + Bazzite)
 ├── host/
-│   ├── cloud-init/
-│   │   ├── user-data.example.yaml     # Ubuntu autoinstall template (ZFS tools, SSH key, minimal pkgs)
-│   │   └── meta-data
-│   ├── ansible/
-│   │   ├── inventory.ini
-│   │   ├── playbook.yml               # Idempotent host baseline (UFW, unattended-upgrades, Docker, ZFS, sanoid, NUT, SSM, Roles Anywhere)
-│   │   └── roles/
+│   ├── bootc/
+│   │   ├── ucore/
+│   │   │   ├── Containerfile          # FROM ghcr.io/ublue-os/ucore:stable + ssm-agent, nut, sanoid, lazydocker
+│   │   │   └── rootfs/                # Declarative /etc & systemd units baked into the server image
+│   │   └── bazzite/
+│   │       └── Containerfile          # FROM ghcr.io/ublue-os/bazzite-nvidia:stable + custom gaming/library tooling
+│   ├── ignition/
+│   │   ├── intel-server.bu            # Butane config (mdadm RAID1 NVMe root, SSH key, static net, bootc rebase)
+│   │   └── garage-nas.bu              # Butane config (Sabrent NVMe root, RTC-wake pull timer, bootc rebase)
 │   └── compose/
 │       ├── core/                      # Reverse proxy (Caddy + CF DNS-01 wildcard TLS), NUT exporter
 │       ├── monitoring/                # Prometheus, Grafana, Alertmanager, ntfy, cAdvisor
@@ -347,22 +359,23 @@ personal-technology/
    - Leave `pc-node-04` plugged into `ups-storage` for now, unplug its 4 old spinning HDDs and 80GB Intel 320 Talos boot SSD (label and shelve intact as cold rollback), and install the 4th SMART-verified 2TB Crucial MX500 pulled from already-parked `sm-node-01`.
 4. **Expected cluster state during Phases 2–4:** Ceph will report `HEALTH_WARN` (`noout` flag set + degraded PGs on 2/3 replicas) while continuing to serve normal read/write I/O for Home Assistant and all live cluster workloads.
 
-### Phase 2 — Ubuntu Server LTS (`cloud-init`) + ZFS Bootstrap on `pc-node-04`
+### Phase 2 — `uCore` (`bootc`) Golden Image, Butane/Ignition & ZFS Bootstrap
 
 *(Home Assistant stays online on the Talos cluster throughout this phase.)*
 
-1. Boot Ubuntu Server 24.04 LTS (or current LTS) with autoinstall `cloud-init` targeting the **1TB Crucial P3 Plus NVMe**.
-2. Inspect block devices (`lsblk -o NAME,SIZE,MODEL,SERIAL,WWN`), verify none of the shelved disks are attached, and wipe stale Ceph BlueStore labels on the 4× MX500s (`wipefs -a` / `blkdiscard`).
-3. Create ZFS pool `tank` (4× MX500 RAIDZ1 or striped mirrors) using `/dev/disk/by-id/...` names, create datasets under `tank/apps/*` and `tank/backups`, and enable `sanoid` snapshots.
+1. Build and sign the custom `uCore` (`bootc`) OCI image via GitHub Actions (`Containerfile` layering `amazon-ssm-agent`, `nut`, `sanoid`/`syncoid`, `lazydocker`, and base `systemd` units onto `ghcr.io/ublue-os/ucore:stable`) and publish to GHCR.
+2. Transpile `intel-server.bu` to Ignition JSON, boot the Fedora CoreOS Live ISO, and run `coreos-installer` targeting the mirrored **1TB Crucial P3 Plus + P3 NVMes** (`mdadm` RAID1); first boot auto-rebases onto the signed GHCR `uCore` image.
+3. Inspect block devices (`lsblk -o NAME,SIZE,MODEL,SERIAL,WWN`), verify none of the shelved disks are attached, and wipe stale Ceph BlueStore labels on the 4× MX500s (`wipefs -a` / `blkdiscard`).
+4. Create ZFS pool `tank` (4× MX500 RAIDZ1 or striped mirrors) using `/dev/disk/by-id/...` names, create datasets under `tank/apps/*` and `tank/backups`, and verify `sanoid` snapshots.
 
-### Phase 3 — Ansible Host Baseline & Platform Services
+### Phase 3 — Immutable Host Verification & Platform Services
 
-1. Run the Ansible baseline playbook against `pc-node-04`:
-   - UFW firewall, SSH key-only auth, `unattended-upgrades`, time sync.
-   - Docker Engine + Compose plugin (with Docker data-root configured cleanly and log rotation capped).
-   - NUT (`upsd` + `upsmon`) installed and pre-configured for `ups-rack` (physical USB cable moves in Phase 5, so `omni-server` continues monitoring `ups-rack` until decommission).
+1. Verify the baked-in `uCore` (`bootc`) host baseline:
+   - Firewalld / SSH key-only auth, `bootc-fetch-apply-updates.timer` staged rollouts, SELinux enforcing, time sync.
+   - Docker Engine + Compose plugin (built into `uCore`, with `:Z`/`:z` SELinux labels on Compose bind mounts and capped log rotation).
+   - NUT (`upsd` + `upsmon`) pre-configured in the image for `ups-rack` (physical USB cable moves in Phase 5, so `omni-server` continues monitoring `ups-rack` until decommission).
    - Reverse proxy (Caddy with Cloudflare DNS-01 wildcard TLS for `*.bar2sek.com`) staged and tested over LAN and UDM-Pro WireGuard before cutting over live hostnames from Kubernetes.
-   - Nightly `restic` / `pg_dump` backup timers targeting Garage Synology NAS (`10.0.1.223`) and AWS S3.
+   - Nightly `restic` / `pg_dump` backup timers targeting Garage Synology NAS (`10.0.1.223`) / Garage Ryzen NAS and AWS S3.
 
 ### Phase 4 — Stateful App Cutover & Verification (One Stack at a Time, ~2–5 Min HA Gap)
 
@@ -390,14 +403,14 @@ Bring services up sequentially on `pc-node-04`, cutting over state from the live
 ### Phase 6 — AWS Hybrid Integration
 
 1. Finish [[420-aws-mini-enterprise-architecture|docs/420]] Phases 0–4 (`acct-aws-homelab-prod` under the $10/month budget in [[421-aws-lab-cost-guardrails|docs/421]]).
-2. Register `pc-node-04` with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` (`lazydocker` / shell) via `aws sso login`, and configure **State Manager Association** (scheduled Git/Compose drift reconciliation & compliance), Patch Manager baseline, and Parameter Store secrets.
+2. Register the Intel server with **AWS SSM Hybrid Activation**, verify `aws ssm start-session` (`lazydocker` / shell) via `aws sso login`, and configure **State Manager Association** (scheduled Git/Compose drift reconciliation & compliance), Inventory, and Parameter Store secrets. *(OS patching is already handled by the weekly GitHub Actions `bootc` Golden Image pipeline.)*
 3. Deploy local X.509 CA + **IAM Roles Anywhere** Trust Anchor, migrate S3 backup jobs off static IAM keys (`aws_signing_helper`), and wire **GitHub Actions OIDC → `ssm:SendCommand`** deployment.
 4. Add the lightweight EventBridge/Lambda/SNS off-prem dead-man's switch.
 
 ### Phase 7 — Reclaim `pc-node-05` as Standalone Gaming Desktop
 
-1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs (move to the garage Ryzen 3800X pull-backup NAS ZFS RAIDZ1 pool), 240GB Kingston SQ500S3 SATA SSD (shelve as cold spare), 1TB Crucial P3 NVMe (paired with the 1TB Crucial P3 Plus for mirrored Ubuntu/Docker OS on the 24/7 Intel server), and 1TB Sabrent Rocket NVMe (moves to the garage Ryzen 3800X NAS as its Ubuntu OS boot drive).
-2. Run **4TB all-Sabrent TLC NVMe** in `pc-node-05` for bare-metal Omarchy gaming with the RTX 4070 (powered on only when gaming): **2× 2TB Sabrent NVMe** (pulled from decommissioned `sm-node-01` and `sm-node-02`, wiped of old Ceph BlueStore labels via `wipefs -a`) for Omarchy OS + game library. *(Garage Ryzen NAS boots Ubuntu off the freed 1TB Sabrent Rocket NVMe and uses 2× 2TB Crucial MX500s as a ZFS `special` vdev mirror on its 4× IronWolf RAIDZ1 pool; the old 2× 180GB Intel 335s are retired to cold spares.)*
+1. Remove `pc-node-05`'s 2× 4TB IronWolf HDDs (move to the garage Ryzen 3800X pull-backup NAS ZFS RAIDZ1 pool), 240GB Kingston SQ500S3 SATA SSD (shelve as cold spare), 1TB Crucial P3 NVMe (paired with the 1TB Crucial P3 Plus for mirrored `uCore` `bootc`/Docker OS on the 24/7 Intel server), and 1TB Sabrent Rocket NVMe (moves to the garage Ryzen 3800X NAS as its `uCore` `bootc` OS boot drive).
+2. Run **4TB all-Sabrent TLC NVMe** in `pc-node-05` for bare-metal **Bazzite (`bootc`, NVIDIA)** gaming with the RTX 4070 (powered on only when gaming, built in the same GitHub Actions Universal Blue `bootc` fleet pipeline as the two `uCore` servers, and reusing existing Bazzite Steam/Battle.net/DevilutionX automation): **2× 2TB Sabrent NVMe** (pulled from decommissioned `sm-node-01` and `sm-node-02`, wiped of old Ceph BlueStore labels via `wipefs -a`) for OS + game library. *(Garage Ryzen NAS boots `uCore` `bootc` off the freed 1TB Sabrent Rocket NVMe and uses 2× 2TB Crucial MX500s as a ZFS `special` vdev mirror on its 4× IronWolf RAIDZ1 pool; the old 2× 180GB Intel 335s are retired to cold spares.)*
 
 ---
 

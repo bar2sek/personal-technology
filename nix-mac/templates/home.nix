@@ -293,9 +293,9 @@
       font-feature = [ "calt" "liga" ]; # Written as one `font-feature =` line each
 
       # Theme & Appearance (Ghostty 1.3 theme names are case-sensitive)
+      # Solid opaque background avoids per-frame WindowServer backdrop blur compositing
       theme = "TokyoNight";
-      background-opacity = 0.95;
-      background-blur-radius = 20;
+      background-opacity = 1.0;
       macos-titlebar-style = "tabs";
 
       # Performance & Cursor

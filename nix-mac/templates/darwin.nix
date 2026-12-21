@@ -212,6 +212,12 @@ in
       BatteryShowPercentage = true; # Always show battery percentage
     };
 
+    # Accessibility & Compositor Relief (disables Liquid Glass / frosted-glass blur
+    # to cut WindowServer CPU/GPU load while keeping Space and Dock animations intact)
+    universalaccess = {
+      reduceTransparency = true;
+    };
+
     # Global macOS preferences (Developer Typing Ergonomics)
     NSGlobalDomain = {
       KeyRepeat = 2;
@@ -269,6 +275,11 @@ in
       };
       "com.apple.AdLib" = {
         allowApplePersonalizedAdvertising = false;
+      };
+      # Mirrors System Settings -> Accessibility -> Display -> Reduce transparency
+      # for macOS Liquid Glass / WindowServer compositing
+      "com.apple.Accessibility" = {
+        EnhancedBackgroundContrastEnabled = 1;
       };
     };
   };
