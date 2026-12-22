@@ -98,7 +98,7 @@ resource "unifi_dns_record" "headlamp" {
 resource "unifi_dns_record" "gaming" {
   name        = "gaming.${var.public_domain}"
   record_type = "A"
-  value       = "10.10.20.52"
+  value       = var.bazzite_wifi_ip
   ttl         = "300s"
 }
 

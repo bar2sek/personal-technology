@@ -1,0 +1,34 @@
+services:
+  actual-budget:
+    image: actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c
+    container_name: actual-budget
+    restart: unless-stopped
+    ports:
+      - "5006:5006"
+    environment:
+      TZ: America/Chicago
+    volumes:
+      - /var/mnt/tank/apps/actual-budget:/data:Z
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.31.1@sha256:91bb7fa607b02006c119bb4a31032923b414a713a032ecb40f0c5d6bfd5b7e40
+    container_name: ntfy
+    command: ["serve", "--config", "/etc/ntfy/server.yml"]
+    restart: unless-stopped
+    ports:
+      - "8085:8080"
+    environment:
+      TZ: America/Chicago
+    volumes:
+      - /var/mnt/tank/apps/ntfy/data:/var/lib/ntfy:Z
+      - /var/mnt/tank/apps/ntfy/server.yml:/etc/ntfy/server.yml:ro,Z
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

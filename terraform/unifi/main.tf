@@ -113,13 +113,21 @@ resource "unifi_network" "iot_network" {
   }
 }
 
-# 8. Client Reservations: Brother DCP-7065DN Laser Printer (USW-24-G2 Port 23)
+# 8. Client Reservations: Default LAN (Brother Printer & Bazzite Gaming PC)
 resource "unifi_client" "brother_printer" {
   mac            = var.printer_mac_address
   name           = "Brother DCP-7065DN"
   fixed_ip       = var.printer_ip
   allow_existing = true
   note           = "Brother Laser Printer on USW-24-G2 Port 23"
+}
+
+resource "unifi_client" "bazzite_gaming_pc" {
+  mac            = var.bazzite_wifi_mac
+  name           = "bazzite-gaming-pc"
+  fixed_ip       = var.bazzite_wifi_ip
+  allow_existing = true
+  note           = "Standalone Bazzite (bootc) Gaming PC (Ryzen 7600 + RTX 4070, Wi-Fi wlp13s0)"
 }
 
 # 9. Client Reservations: Kubernetes Bare-Metal Cluster Nodes (VLAN 20: K8S-CONTROL)

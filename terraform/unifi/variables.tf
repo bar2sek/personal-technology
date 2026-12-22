@@ -149,3 +149,17 @@ variable "pc_node_05_k8s_ip" {
   description = "Static IP for pc-node-05 on K8S-CONTROL (VLAN 20)"
   default     = "10.10.20.111"
 }
+
+# --- Standalone Gaming PC (Default LAN Wi-Fi) ---
+
+variable "bazzite_wifi_mac" {
+  type        = string
+  description = "Permanent Wi-Fi MAC address for Bazzite gaming PC (wlp13s0)"
+  default     = ""
+}
+
+variable "bazzite_wifi_ip" {
+  type        = string
+  description = "Static IP address for Bazzite gaming PC on default LAN Wi-Fi"
+  default     = "10.0.1.26"
+}

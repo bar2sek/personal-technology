@@ -25,3 +25,6 @@ sm_node_02_k8s_mac  = "xx:xx:xx:xx:xx:xx"
 sm_node_03_k8s_mac  = "xx:xx:xx:xx:xx:xx"
 pc_node_04_k8s_mac  = "xx:xx:xx:xx:xx:xx"
 pc_node_05_k8s_mac  = "xx:xx:xx:xx:xx:xx"
+
+# Standalone Bazzite Gaming PC Permanent Wi-Fi MAC (Default LAN)
+bazzite_wifi_mac    = "xx:xx:xx:xx:xx:xx"

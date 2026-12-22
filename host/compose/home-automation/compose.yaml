@@ -1,0 +1,42 @@
+services:
+  home-assistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.11.0@sha256:c6c1ca9931036bf3a2c4cc088d8db25dfea3b33935a5ecc83c40349462e2f69e
+    container_name: home-assistant
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: America/Chicago
+    volumes:
+      - /var/mnt/tank/apps/home-assistant:/config:Z
+      - /etc/localtime:/etc/localtime:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ha-mcp:
+    image: ghcr.io/homeassistant-ai/ha-mcp:9.3.0@sha256:8da893a58da84be7c6e2a8057dfac4fc74821bc5bf17676b5223e439e914db2b
+    container_name: ha-mcp
+    command: ["ha-mcp-web"]
+    restart: unless-stopped
+    depends_on:
+      - home-assistant
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8086:8086"
+    environment:
+      TZ: America/Chicago
+      HOMEASSISTANT_URL: http://host.docker.internal:8123
+      HOMEASSISTANT_TOKEN: ${HOMEASSISTANT_TOKEN}
+      MCP_SECRET_PATH: ${MCP_SECRET_PATH}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8086
+      MCP_HEALTHZ: "true"
+      READ_ONLY_MODE: "true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
