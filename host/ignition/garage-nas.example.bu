@@ -1,0 +1,58 @@
+variant: fcos
+version: 1.5.0
+
+passwd:
+  users:
+    - name: admin
+      groups:
+        - wheel
+        - docker
+      ssh_authorized_keys:
+        - "__SSH_PUBKEY__"
+
+storage:
+  links:
+    - path: /etc/localtime
+      target: ../usr/share/zoneinfo/America/Chicago
+  files:
+    - path: /etc/hostname
+      mode: 0644
+      contents:
+        inline: |
+          garage-nas
+    - path: /etc/sudoers.d/90-admin
+      mode: 0440
+      contents:
+        inline: |
+          admin ALL=(ALL) NOPASSWD:ALL
+    - path: /etc/modules-load.d/zfs.conf
+      mode: 0644
+      contents:
+        inline: |
+          zfs
+
+systemd:
+  units:
+    # Disable stock FCOS auto-updater; bootc-fetch-apply-updates manages OCI updates after rebase.
+    - name: zincati.service
+      enabled: false
+      mask: true
+    # First-boot one-shot rebase from stock Fedora CoreOS to our custom ucore-server bootc image.
+    - name: ucore-autorebase.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Rebase Fedora CoreOS to ghcr.io/bar2sek/ucore-server:stable
+        ConditionPathExists=!/etc/ucore-autorebase-done
+        Wants=network-online.target
+        After=network-online.target
+
+        [Service]
+        Type=oneshot
+        StandardOutput=journal+console
+        ExecStart=/usr/bin/bootc switch ghcr.io/bar2sek/ucore-server:stable
+        ExecStartPost=/usr/bin/touch /etc/ucore-autorebase-done
+        ExecStartPost=/usr/bin/systemctl reboot
+
+        [Install]
+        WantedBy=multi-user.target

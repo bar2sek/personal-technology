@@ -76,6 +76,9 @@ secrets.yaml
 *-secret.yaml
 *-secrets.yaml
 host/cloud-init/*/user-data
+host/ignition/*.ign
+host/ignition/*.bu
+!host/ignition/*.example.bu
 kubernetes/infrastructure/tailscale/operator-oauth.yaml
 bootstrap/backend-config.tf
 *.sops.yaml.dec
