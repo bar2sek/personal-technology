@@ -446,7 +446,7 @@ Used for the Wave 3b reinstall, which wiped the Sabrent. Stop the VM, then copy 
 2. **Install:** the ~805 GB virtio disk, automatic partitioning, **no disk encryption** (production mode has no screen to type a passphrase), user `bazzite` as administrator.
 3. **Bootstrap SSH** (the only typing in the VM): `sudo systemctl enable --now sshd`. Then install the key through the Kubernetes API (see the playbook header), and refresh `known_hosts` (`ssh-keygen -R 10.10.20.52`).
 4. **Production mode:** `kubectl apply -f kubernetes/infrastructure/kubevirt/bazzite-vm.yaml` (GPU attached, no ISO or VNC), then `virtctl restart`.
-5. **Configure:** `just bazzite-setup` (prompts for the sudo password). It updates the image and reboots, sets up autologin, Sunshine, gamepads and Proton, and is idempotent.
+5. **Configure:** `just bazzite-setup` (prompts for the sudo password). It updates the image and reboots, sets up autologin, Sunshine, gamepads, Proton, Brave browser (Flatpak, set as default), and Antigravity (`agy` CLI + Desktop AppImage with launcher entry), and is idempotent. Use `just bazzite-apps` to run only the Brave + Antigravity tasks without an OS upgrade.
 6. **Manual by design:** Sunshine admin credentials and Moonlight PIN pairing (`https://10.10.20.52:47990`), Steam and Battle.net logins.
 
 ### Gotchas from the 2026-10-18 rebuild

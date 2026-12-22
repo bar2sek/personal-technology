@@ -22,6 +22,8 @@
   gather_facts: true
   vars:
     ge_proton_version: GE-Proton10-34
+    # Initial bootstrap build; the AppImage auto-updates itself after install.
+    antigravity_appimage_url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.AppImage
     sunshine_files: /var/lib/flatpak/app/dev.lizardbyte.app.Sunshine/current/active/files
     steam_library: /home/bazzite/.local/share/Steam/steamapps
     bnet_program_files: "{{ steam_library }}/compatdata/3234450451/pfx/drive_c/Program Files (x86)"
@@ -376,7 +378,7 @@
         owner: bazzite
         group: bazzite
         mode: '0755'
-      tags: [blizzard]
+      tags: [blizzard, apps]
 
     - name: Deploy Steam shortcut synchronization script
       ansible.builtin.copy:
@@ -471,5 +473,85 @@
             name: app-steam@autostart.service
             scope: user
             state: started
+
+    # Desktop utilities: Brave browser (Flatpak), Antigravity CLI (`agy`), and
+    # the Antigravity Desktop App (official AppImage with built-in auto-updates).
+    - name: Install the Brave browser Flatpak (system-wide)
+      become: true
+      community.general.flatpak:
+        name: com.brave.Browser
+        method: system
+        state: present
+      tags: [apps]
+
+    - name: Check current default HTTPS handler
+      ansible.builtin.command: xdg-mime query default x-scheme-handler/https
+      register: default_browser
+      changed_when: false
+      failed_when: false
+      tags: [apps]
+
+    - name: Set Brave as the default web browser
+      ansible.builtin.command: >-
+        xdg-mime default com.brave.Browser.desktop
+        x-scheme-handler/http x-scheme-handler/https text/html
+      when: default_browser.stdout | trim != 'com.brave.Browser.desktop'
+      changed_when: true
+      tags: [apps]
+
+    # `agy` self-updates in the background on regular runs, so only bootstrap it
+    # when the binary is absent.
+    - name: Install Antigravity CLI (agy)
+      ansible.builtin.shell: curl -fsSL https://antigravity.google/cli/install.sh | bash
+      args:
+        creates: /home/bazzite/.local/bin/agy
+      tags: [apps]
+
+    - name: Ensure user Applications directory exists
+      ansible.builtin.file:
+        path: /home/bazzite/Applications
+        state: directory
+        owner: bazzite
+        group: bazzite
+        mode: '0755'
+      tags: [apps]
+
+    # `force: false` keeps Ansible from overwriting a newer auto-updated AppImage.
+    - name: Download Antigravity Desktop App (AppImage)
+      ansible.builtin.get_url:
+        url: "{{ antigravity_appimage_url }}"
+        dest: /home/bazzite/Applications/Antigravity.AppImage
+        owner: bazzite
+        group: bazzite
+        mode: '0755'
+        force: false
+      tags: [apps]
+
+    - name: Ensure user desktop launcher directory exists
+      ansible.builtin.file:
+        path: /home/bazzite/.local/share/applications
+        state: directory
+        owner: bazzite
+        group: bazzite
+        mode: '0755'
+      tags: [apps]
+
+    - name: Install Antigravity Desktop App launcher entry
+      ansible.builtin.copy:
+        dest: /home/bazzite/.local/share/applications/antigravity.desktop
+        content: |
+          [Desktop Entry]
+          Name=Antigravity
+          Comment=Google Antigravity AI Development Platform
+          Exec=/home/bazzite/Applications/Antigravity.AppImage %U
+          Icon=applications-development
+          Type=Application
+          Categories=Development;IDE;
+          Terminal=false
+          StartupWMClass=Antigravity
+        owner: bazzite
+        group: bazzite
+        mode: '0644'
+      tags: [apps]
 
 
