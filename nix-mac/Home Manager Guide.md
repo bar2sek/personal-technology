@@ -61,6 +61,7 @@ graph TD
 | Git (`~/.config/git/config`), GitHub CLI (`~/.config/gh/config.yml`), SSH (`~/.ssh/config`) | User | `home.nix` (`programs.git`, `programs.gh`, `programs.ssh`) |
 | Zsh, Powerlevel10k, `fzf`, `eza`, `bat`, `zoxide`, `direnv` | User | `home.nix` (`programs.zsh` + native HM modules) |
 | Ghostty and VS Code config (cask-installed apps) | User | `home.nix` (`programs.ghostty`, `programs.vscode`) |
+| Compositor-leak watchdog (`MediaRemoteUIService` / `ControlCenter`) | User | `home.nix` (`launchd.agents.windowserver-watchdog`) |
 | Heavy disk cleanup (GarageBand/iMovie purge, APFS snapshot thinning) | On-Demand | `just debloat` / `just prune-all` |
 | Secrets (`~/.zshrc.local`, `~/.ssh/id_ed25519`, `~/.config/gh/hosts.yml`) | User | **Never in Nix.** Local untracked files |
 
@@ -121,6 +122,11 @@ cat ~/.ssh/config
 > - **Why `killall Dock` alone won't clear it:** `WindowManager` (`PID` persists across Dock restarts) caches the last `setDockInfo` strut and `Dock` does not resend `setDockInfo` on normal startup when `autohide = true`.
 > - **Fix:** Toggle Dock auto-hide off and back on (**`Cmd + Option + D`** twice, or run `osascript -e 'tell application "System Events" to set autohide of dock preferences to false' && sleep 1 && osascript -e 'tell application "System Events" to set autohide of dock preferences to true'`).
 > - **Prevention:** `darwin.nix` no longer runs a second `killall Dock` inside `postActivation` after `brew bundle`; `nix-darwin`'s built-in `userDefaults` phase already restarts the Dock once.
+
+> [!NOTE] WindowServer Compositor Leak Watchdog (`launchd.agents.windowserver-watchdog`)
+> macOS `MediaRemoteUIService` and `ControlCenter` can accumulate tens of thousands of leaked Mach ports over multi-day uptimes, forcing `WindowServer` into high CPU/GPU usage and visible UI stuttering.
+> - **How it works:** A declarative user LaunchAgent (`org.nix-community.home.windowserver-watchdog`) runs every 15 minutes (`StartInterval = 900`) and restarts `MediaRemoteUIService` (> 2,000 ports or > 150 MB RSS) or `ControlCenter` (> 3,000 ports or > 300 MB RSS). `launchd` respawns both immediately without closing any apps.
+> - **Logs & verification:** Restarts are logged to `~/Library/Logs/windowserver-watchdog.log` and macOS unified logs (`windowserver-watchdog`). Verify the agent is loaded with `launchctl list | grep windowserver-watchdog`.
 
 ## Related Notes
 * [[Nix-Darwin Guide]]

@@ -789,6 +789,10 @@ bazzite-blizzard:
 bazzite-apps:
     cd ansible && uvx --from ansible ansible-playbook -i inventory/hosts.ini playbooks/configure-bazzite-vm.yml --tags apps --ask-become-pass
 
+# Install CoolerControl fan controller Quadlet on Bazzite (no OS upgrade or reboot)
+bazzite-fans:
+    cd ansible && uvx --from ansible ansible-playbook -i inventory/hosts.ini playbooks/configure-bazzite-vm.yml --tags fans --ask-become-pass
+
 # Ping Bazzite Gaming PC over SSH
 bazzite-ping:
     cd ansible && uvx --from ansible-core ansible -i inventory/hosts.ini gaming_vms -m ping

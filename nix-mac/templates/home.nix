@@ -1,4 +1,43 @@
-{ pkgs, config, lib, ... }: {
+{ pkgs, config, lib, ... }:
+let
+  # Lightweight macOS compositor-leak watchdog.
+  # Restarts MediaRemoteUIService or ControlCenter if their Mach port count or
+  # RSS climbs past safe thresholds before leaked ports degrade WindowServer.
+  windowserverWatchdog = pkgs.writeShellScript "windowserver-watchdog" ''
+    set -eu
+
+    check_proc() {
+      name="$1"
+      max_ports="$2"
+      max_rss_mb="$3"
+
+      pids=$(/usr/bin/pgrep -x "$name" 2>/dev/null || true)
+      [ -n "$pids" ] || return 0
+
+      for pid in $pids; do
+        rss_kb=$(/bin/ps -o rss= -p "$pid" 2>/dev/null | /usr/bin/tr -d ' ' || true)
+        [ -n "$rss_kb" ] || continue
+        rss_mb=$((rss_kb / 1024))
+
+        ports=$(/usr/bin/top -l 1 -pid "$pid" -stats pid,ports 2>/dev/null \
+          | /usr/bin/awk -v p="$pid" '$1 == p { gsub(/[^0-9]/, "", $2); print $2 }' || true)
+        ports=''${ports:-0}
+
+        if [ "$ports" -gt "$max_ports" ] || [ "$rss_mb" -gt "$max_rss_mb" ]; then
+          ts=$(/bin/date "+%Y-%m-%d %H:%M:%S")
+          msg="$ts restarting $name (pid=$pid ports=$ports/$max_ports rss=''${rss_mb}MB/''${max_rss_mb}MB)"
+          echo "$msg"
+          /usr/bin/logger -t windowserver-watchdog "$msg"
+          /bin/kill "$pid" 2>/dev/null || true
+        fi
+      done
+    }
+
+    check_proc "MediaRemoteUIService" 2000 150
+    check_proc "ControlCenter" 3000 300
+  '';
+in
+{
   home.stateVersion = "26.11"; # Set once at adoption; never bump casually
 
   # ----------------------------------------------------------------------
@@ -388,6 +427,24 @@
           "**/.obsidian/cache/**" = true;
         };
       };
+    };
+  };
+
+  # ----------------------------------------------------------------------
+  # 7. macOS Compositor Leak Watchdog (LaunchAgent)
+  # ----------------------------------------------------------------------
+  # Guards against macOS CoreServices Mach port / memory leaks in
+  # MediaRemoteUIService and ControlCenter that otherwise bloat WindowServer
+  # and cause UI stuttering. Runs every 15 minutes in the user's Aqua session.
+  launchd.agents.windowserver-watchdog = {
+    enable = true;
+    config = {
+      ProgramArguments = [ "${windowserverWatchdog}" ];
+      StartInterval = 900;
+      RunAtLoad = true;
+      ProcessType = "Background";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/windowserver-watchdog.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/windowserver-watchdog.log";
     };
   };
 }

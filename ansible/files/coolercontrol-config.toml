@@ -1,0 +1,119 @@
+# ==============================================================================
+# CoolerControl Configuration — Bazzite Gaming PC (MSI MPG B650I + RTX 4070)
+# ==============================================================================
+# Managed declaratively by Ansible (ansible/playbooks/configure-bazzite-vm.yml).
+# Applied on boot by coolercontrold (Podman Quadlet).
+#
+# Fan mapping (nct6687 Super I/O):
+#   fan1 (CPU Fan)       -> Mix(Max): CPU Quiet (Tctl) + GPU Boost (RTX 4070)
+#   fan2 (Pump Fan)      -> Mix(Max): CPU Quiet (Tctl) + GPU Boost (2x 120mm case fans / DC header)
+#   fan3 (System Fan #1) -> Mix(Max): CPU Quiet (Tctl) + GPU Boost (2x 120mm case fans / spare)
+#   fan4 (System Fan #2) -> Mix(Max): VRM MOS Quiet + NVMe0 Quiet (onboard M.2/VRM fan)
+#   RTX 4070 fans        -> Unmanaged (keeps factory zero-RPM mode & VBIOS safety)
+
+[devices]
+
+[legacy690]
+
+[device-settings]
+
+# MSI MPG B650I EDGE WIFI (nct6687)
+[device-settings.7bfee7e15e0af819a1c74ac2f088d69197bdae5f361d2af4da2960c931be3cc7]
+fan1 = { profile_uid = "bazzite-cpu-gpu-mix" }
+fan2 = { profile_uid = "bazzite-cpu-gpu-mix" }
+fan3 = { profile_uid = "bazzite-cpu-gpu-mix" }
+fan4 = { profile_uid = "bazzite-m2-vrm-mix" }
+
+# ------------------------------------------------------------------------------
+# Functions (hysteresis & smoothing)
+# ------------------------------------------------------------------------------
+[[functions]]
+uid = "0"
+name = "Default Function"
+f_type = "Identity"
+
+[[functions]]
+uid = "bazzite-smooth"
+name = "Smooth Hysteresis"
+f_type = "Standard"
+duty_minimum = 2
+duty_maximum = 100
+response_delay = 2
+deviance = 3.0
+only_downward = false
+
+# ------------------------------------------------------------------------------
+# Profiles
+# ------------------------------------------------------------------------------
+[[profiles]]
+uid = "0"
+name = "Unmanaged"
+p_type = "Default"
+function_uid = "0"
+
+# Quiet Ryzen 5 7600 curve: stays low during Steam downloads/decompression (~60-65 C)
+# 35% floor keeps 3-pin DC case fans above their stall voltage.
+[[profiles]]
+uid = "bazzite-cpu-quiet"
+name = "CPU Quiet"
+p_type = "Graph"
+function_uid = "bazzite-smooth"
+speed_profile = [[40.0, 35], [65.0, 40], [75.0, 58], [85.0, 82], [90.0, 100]]
+temp_source = { temp_name = "temp1", device_uid = "2d55bba2c45087beea64d6828b7ee3e819262b29ed7bf598e2d0b92ccf415b20" }
+
+# GPU-reactive curve: ramps case/CPU airflow when the RTX 4070 heats up in games
+[[profiles]]
+uid = "bazzite-gpu-boost"
+name = "GPU Boost"
+p_type = "Graph"
+function_uid = "bazzite-smooth"
+speed_profile = [[45.0, 35], [60.0, 48], [70.0, 68], [78.0, 88], [83.0, 100]]
+temp_source = { temp_name = "GPU Temp", device_uid = "9f4a0005261c2324794c09662d1318262c4f24b90292d4f182484be44b6806aa" }
+
+# Combined CPU + GPU curve (highest requested duty wins)
+[[profiles]]
+uid = "bazzite-cpu-gpu-mix"
+name = "CPU + GPU Mix"
+p_type = "Mix"
+function_uid = "0"
+member_profile_uids = ["bazzite-cpu-quiet", "bazzite-gpu-boost"]
+mix_function_type = "Max"
+
+# VRM MOS curve for the onboard B650I M.2/VRM fan
+[[profiles]]
+uid = "bazzite-vrm-quiet"
+name = "VRM Quiet"
+p_type = "Graph"
+function_uid = "bazzite-smooth"
+speed_profile = [[45.0, 20], [60.0, 30], [75.0, 55], [85.0, 85], [92.0, 100]]
+temp_source = { temp_name = "temp3", device_uid = "7bfee7e15e0af819a1c74ac2f088d69197bdae5f361d2af4da2960c931be3cc7" }
+
+# NVMe0 curve for the onboard B650I M.2/VRM fan
+[[profiles]]
+uid = "bazzite-nvme-quiet"
+name = "NVMe Quiet"
+p_type = "Graph"
+function_uid = "bazzite-smooth"
+speed_profile = [[40.0, 20], [55.0, 35], [65.0, 60], [72.0, 100]]
+temp_source = { temp_name = "temp1", device_uid = "8b63e1226f1af482327dd3b60c932547792a7262413e09a9442639bacca875f8" }
+
+# Combined VRM + NVMe curve for fan4 (tames the ~5900 RPM stock whine)
+[[profiles]]
+uid = "bazzite-m2-vrm-mix"
+name = "M.2 + VRM Quiet"
+p_type = "Mix"
+function_uid = "0"
+member_profile_uids = ["bazzite-vrm-quiet", "bazzite-nvme-quiet"]
+mix_function_type = "Max"
+
+# ------------------------------------------------------------------------------
+# Daemon Settings
+# ------------------------------------------------------------------------------
+[settings]
+apply_on_boot = true
+liquidctl_integration = true
+hide_duplicate_devices = true
+no_init = false
+startup_delay = 2
+thinkpad_full_speed = false
+compress_payload = true

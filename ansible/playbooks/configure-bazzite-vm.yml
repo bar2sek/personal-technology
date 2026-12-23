@@ -476,12 +476,39 @@
 
     # Desktop utilities: Brave browser (Flatpak), Antigravity CLI (`agy`), and
     # the Antigravity Desktop App (official AppImage with built-in auto-updates).
+    # Autologin leaves KWallet locked, so Chromium/Brave stalls waiting on a
+    # wallet password prompt. Disable KWallet on this gaming machine.
+    - name: Disable KDE Wallet (avoids unlock prompts on autologin)
+      community.general.ini_file:
+        path: /home/bazzite/.config/kwalletrc
+        section: Wallet
+        option: Enabled
+        value: "false"
+        no_extra_spaces: true
+        mode: '0600'
+      tags: [apps]
+
     - name: Install the Brave browser Flatpak (system-wide)
       become: true
       community.general.flatpak:
         name: com.brave.Browser
         method: system
         state: present
+      tags: [apps]
+
+    # Brave's Flatpak GPU process can hang under NVIDIA + Wayland; forcing
+    # XWayland avoids infinite page-load spins.
+    - name: Check Brave Flatpak overrides
+      ansible.builtin.command: flatpak override --user --show com.brave.Browser
+      register: brave_override
+      changed_when: false
+      failed_when: false
+      tags: [apps]
+
+    - name: Force Brave Flatpak to use XWayland on NVIDIA
+      ansible.builtin.command: flatpak override --user --nosocket=wayland com.brave.Browser
+      when: "'!wayland' not in brave_override.stdout"
+      changed_when: true
       tags: [apps]
 
     - name: Check current default HTTPS handler
@@ -547,11 +574,160 @@
           Icon=applications-development
           Type=Application
           Categories=Development;IDE;
+          MimeType=x-scheme-handler/antigravity;
           Terminal=false
-          StartupWMClass=Antigravity
+          StartupWMClass=antigravity-app
         owner: bazzite
         group: bazzite
         mode: '0644'
+      register: antigravity_desktop
       tags: [apps]
+
+    - name: Refresh desktop database for Antigravity URL handler
+      ansible.builtin.command: update-desktop-database /home/bazzite/.local/share/applications
+      when: antigravity_desktop is changed
+      changed_when: true
+      tags: [apps]
+
+    - name: Check current antigravity:// URL scheme handler
+      ansible.builtin.command: xdg-mime query default x-scheme-handler/antigravity
+      register: antigravity_handler
+      changed_when: false
+      failed_when: false
+      tags: [apps]
+
+    - name: Register Antigravity Desktop App as the antigravity:// handler
+      ansible.builtin.command: xdg-mime default antigravity.desktop x-scheme-handler/antigravity
+      when: antigravity_handler.stdout | trim != 'antigravity.desktop'
+      changed_when: true
+      tags: [apps]
+
+    # CoolerControl: fan & sensor controller running as a rootful Podman Quadlet
+    # (same pattern as `ujust install-coolercontrol`, zero rpm-ostree layering
+    # and no reboot). Reads motherboard hwmon (nct6687), CPU (k10temp), NVMe,
+    # and NVIDIA GPU sensors so fans can follow CPU + GPU Mix curves.
+    - name: Ensure CoolerControl host and Quadlet directories exist
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - /etc/coolercontrol
+        - /var/lib/coolercontrol/plugins
+        - /etc/containers/systemd
+      tags: [fans]
+
+    - name: Check if CoolerControl container image is already pulled
+      become: true
+      ansible.builtin.command: podman image exists docker.io/coolercontrol/coolercontrold:latest
+      register: coolercontrol_image
+      changed_when: false
+      failed_when: false
+      tags: [fans]
+
+    - name: Pull CoolerControl container image
+      become: true
+      ansible.builtin.command: podman pull docker.io/coolercontrol/coolercontrold:latest
+      when: coolercontrol_image.rc != 0
+      changed_when: true
+      tags: [fans]
+
+    - name: Install CoolerControl Podman Quadlet (local-only Web UI on :11987)
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/containers/systemd/coolercontrol.container
+        content: |
+          [Unit]
+          Description=CoolerControl Container
+          Wants=network-online.target
+          After=network-online.target
+
+          [Container]
+          Image=docker.io/coolercontrol/coolercontrold:latest
+          ContainerName=coolercontrold
+          PublishPort=127.0.0.1:11987:11987
+          Volume=/etc/coolercontrol:/etc/coolercontrol
+          Volume=/var/lib/coolercontrol:/var/lib/coolercontrol
+          Volume=/etc/localtime:/etc/localtime
+          Volume=/var/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket
+          Environment=CC_DBUS=ON
+          PodmanArgs=--privileged --device=nvidia.com/gpu=all
+          AutoUpdate=registry
+
+          [Service]
+          Restart=always
+          TimeoutStartSec=900
+
+          [Install]
+          WantedBy=multi-user.target
+        owner: root
+        group: root
+        mode: '0644'
+      register: coolercontrol_quadlet
+      tags: [fans]
+
+    - name: Deploy declarative CoolerControl fan profiles config
+      become: true
+      ansible.builtin.copy:
+        src: ../files/coolercontrol-config.toml
+        dest: /etc/coolercontrol/config.toml
+        owner: root
+        group: root
+        mode: '0644'
+      register: coolercontrol_config
+      tags: [fans]
+
+    # Quadlet units are generated by podman-system-generator from [Install] on
+    # daemon-reload; do not pass `enabled: true` (systemd rejects enabling
+    # generated transient units).
+    - name: Start or restart CoolerControl service
+      become: true
+      ansible.builtin.systemd_service:
+        name: coolercontrol.service
+        daemon_reload: true
+        state: "{{ 'restarted' if (coolercontrol_quadlet is changed or coolercontrol_config is changed) else 'started' }}"
+      tags: [fans]
+
+    - name: Ensure user desktop and icon directories exist for CoolerControl
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: bazzite
+        group: bazzite
+        mode: '0755'
+      loop:
+        - /home/bazzite/.local/share/applications
+        - /home/bazzite/.local/share/icons/hicolor/scalable/apps
+      tags: [fans]
+
+    - name: Download CoolerControl application icon
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/codifryed/coolercontrol/40c9d78888c3eebf40e136d759cd7206af70c724/packaging/metadata/org.coolercontrol.CoolerControl.svg
+        dest: /home/bazzite/.local/share/icons/hicolor/scalable/apps/coolercontrol-web.svg
+        owner: bazzite
+        group: bazzite
+        mode: '0644'
+        force: false
+      tags: [fans]
+
+    - name: Install CoolerControl Web UI desktop launcher
+      ansible.builtin.copy:
+        dest: /home/bazzite/.local/share/applications/org.coolercontrol.CoolerControl.desktop
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=CoolerControl Web UI
+          Comment=Monitor sensors and configure fan and pump profiles
+          Exec=xdg-open http://localhost:11987/
+          Icon=/home/bazzite/.local/share/icons/hicolor/scalable/apps/coolercontrol-web.svg
+          Terminal=false
+          Categories=System;Monitor;
+        owner: bazzite
+        group: bazzite
+        mode: '0644'
+      tags: [fans]
 
 

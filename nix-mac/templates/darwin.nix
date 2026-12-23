@@ -94,6 +94,7 @@ in
       "microsoft-edge"
 
       # Productivity, Notes & Keyboards
+      "actual"
       "google-drive"
       "microsoft-onenote"
       "microsoft-teams"
@@ -161,7 +162,7 @@ in
         "/Users/${config.system.primaryUser}/Applications/Chrome Apps.localized/Google Photos.app"
         "/System/Applications/FaceTime.app"
         "/System/Applications/Calendar.app"
-        "/System/Applications/Contacts.app"
+        "/Applications/Actual.app"
         "/System/Applications/Reminders.app"
         "/System/Applications/Notes.app"
         "/Applications/Microsoft OneNote.app"
