@@ -14,7 +14,7 @@ locals {
   s3_tfstate_bucket_name            = "s3-${var.platform}-tfstate-${var.env}-${var.region_code}-${local.account_id}"
   iam_user_backup_uploader_name     = "svc-${var.platform}-backup-uploader-${var.env}-${var.iteration}"
 
-  sns_topic_alerts_name                = "sns-${var.platform}-alerts-${var.env}-${var.region_code}-${var.iteration}"
+  sns_topic_alerts_name = "sns-${var.platform}-alerts-${var.env}-${var.region_code}-${var.iteration}"
 
   # The backup bucket itself is owned by infra-cloud-deployments (terraform/aws).
   # Built from the shared naming convention rather than a data source so this
