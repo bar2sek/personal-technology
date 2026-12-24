@@ -316,75 +316,35 @@ graph LR
 
 ---
 
-## 🎮 Step 7: Blizzard Games in Steam (Battle.net under GE-Proton)
+## 🎮 Step 7: Blizzard Games via Lutris (Separate from Steam)
 
-Battle.net, Diablo IV, StarCraft II, Diablo II: Resurrected and Warcraft III run as non-Steam shortcuts in Steam's library, all sharing **one** GE-Proton Wine prefix (`compatdata/3234450451`). One prefix means one Battle.net install, one login, and shared shader caches and settings, with no duplicated storage.
+**Decision (2026-12-23):** Battle.net and all Blizzard games (Diablo IV, StarCraft II, Diablo II: Resurrected, Warcraft III, StarCraft, Diablo) run through **Lutris** (`/usr/bin/lutris`, pre-installed in Bazzite) in `~/Games/battlenet`, kept completely separate from Steam.
 
-Managed by `ansible/files/sync_steam_shortcuts.py`, deployed and run by the playbook (`just bazzite-blizzard`, or as part of `just bazzite-setup`). The script works in two phases and decides which one applies on each run:
+**Why Lutris instead of Steam non-Steam shortcuts:** Running Battle.net as a hand-rolled Steam shortcut under pinned `GE-Proton10-34` with custom `shortcuts.vdf` / `Battle.net.config` patching broke on bare-metal Bazzite with NVIDIA `620.85.02` (Battle.net's CEF login window turned white on focus when `HardwareAcceleration: false` was set, and misaligned/blocked input with hardware acceleration enabled). Lutris ships a community-maintained Battle.net installer recipe and Wine/UMU-Proton runtime that handles Battle.net's login and UI quirks cleanly out of the box.
 
-```mermaid
-graph TD
-    A[just bazzite-blizzard] --> B[script --check: dry run]
-    B -- UP_TO_DATE --> Z[done, Steam untouched]
-    B -- CHANGES_PENDING --> C[stop app-steam@autostart.service]
-    C --> D{Battle.net Launcher.exe in prefix?}
-    D -- no: bootstrap --> E[Battle.net shortcut -> ~/Downloads/Battle.net-Setup.exe<br/>AppID 3234450451, GE-Proton]
-    D -- yes: sync --> F[Battle.net shortcut -> Launcher.exe<br/>+ one shortcut per installed game<br/>+ compatdata symlinks + Battle.net.config]
-    E --> G[start Steam]
-    F --> G
-```
+### Procedure (fresh install)
 
-### Procedure (fresh VM)
-
-1. **Bootstrap:** `just bazzite-blizzard`. The **Battle.net** entry in Steam now runs the installer.
-2. **In Steam (via Moonlight):** press **Play** on **Battle.net**, finish the installer, log in (2FA), and install the games from inside Battle.net. Installs must use the default location (`C:\Program Files (x86)\<Game>`), which is where the script looks.
-3. **Sync:** `just bazzite-blizzard` again. The same shortcut switches to the launcher, and each installed game gets its own shortcut. Re-run it whenever a game is added.
-
-Battle.net login and game installs stay manual: there is no supported CLI for them (Battle.net's `--exec` only does `launch`), and the login needs 2FA.
-
-### What the script manages
-
-| Item | Detail |
-|---|---|
-| Battle.net shortcut | Fixed AppID `3234450451`, so the installer creates the prefix that the launcher and games use. Same AppID in both phases. |
-| Game shortcuts | Added only if the game's folder exists in the prefix. Launch options `DXVK_NVAPI_DRIVER_VERSION=59571 %command% --exec="launch <code>"`: Diablo IV `Fen`, StarCraft II `S2`, Diablo II: Resurrected `OSI`, Warcraft III `W3`, StarCraft Remastered `S1`, Diablo `D1`. To find a new game's code, grep Battle.net's log for `productCode=` (`users/steamuser/AppData/Local/Battle.net/Logs/` in the prefix): the code is the part before `_retail` (`D1_retail` → `D1`). The product IDs in `product.db` / `aggregate.json` (`fenris`, `drtl`) are **not** launch codes: `--exec="launch DRTL"` just opens Battle.net. AppID = CRC32(Exe + name), as Steam computes it. |
-| `config.vdf` `CompatToolMapping` | Every Proton shortcut forced to `GE-Proton10-34` (creates the block on a fresh install, where Steam has not written it yet). **No global default** (`"0"`): Steam also applies it to unmapped non-Steam shortcuts, so it ran the native DevilutionX shortcut inside Wine. The script removes a `"0"` → `GE-Proton10-34` entry left by older versions and leaves any other `"0"` choice alone. |
-| `compatdata/<game appid>` | Symlink to `3234450451` (the shared prefix). |
-| `Battle.net.config` | `GameLaunchWindowBehavior: 2` (Battle.net exits when a game starts), `HardwareAcceleration: false` (avoids CEF UI deadlocks), Diablo IV `-bypassgpudrivercheck`. Written by Battle.net on first login, so this applies from the sync phase. |
-
-Only the shortcut fields above are managed. Steam's own fields (play time, collections, hidden flag) and any other non-Steam shortcuts are preserved, and an unreadable `shortcuts.vdf` aborts the run instead of being recreated.
-
-> [!IMPORTANT]
-> Steam reads `shortcuts.vdf` only at startup and rewrites `config.vdf` when it exits, so the files are only edited with Steam stopped. The playbook stops the unit only when the dry run reports `CHANGES_PENDING`, so a no-op re-run does not interrupt downloads. Stopping the unit also stops Battle.net and any running game (same cgroup); Steam downloads resume when it starts again.
-
-> [!NOTE]
-> `59571` is deliberate, not stale: Blizzard requires Windows driver 595.71 or later, and DXVK-NVAPI would otherwise report the Linux driver (see *Graphics Drivers Out of Date* below).
+1. Open **Lutris** from the Bazzite app menu.
+2. Click **`+`** (top-left) → **Search the Lutris website for installers** → search **`Battle.net`** → install **Blizzard Battle.net** into the default prefix (`~/Games/battlenet`).
+3. During Battle.net setup, **uncheck** *"Launch Battle.net when you start your computer"* and keep the default install path (`C:\Program Files (x86)\Battle.net`).
+4. **Exit Battle.net completely** when the login window appears (or after logging in) so the Lutris installer finishes registering Battle.net in your library. Do **not** click Abort while it is waiting — if `Agent.exe` lingers after closing the UI, run `pkill -f "Battle.net|Agent.exe"` to let the installer complete cleanly.
+5. Launch **Blizzard Battle.net** from Lutris, log in (check *Keep me logged in*), and install (or **Locate**) your Blizzard games under `C:\Program Files (x86)`.
+   - **Login UI gotcha:** if the email-code screen turns white or stops accepting input on NVIDIA, click **Use password** and then switch back to **Email code** — toggling the view forces CEF to re-render and accept input.
+6. Run `just bazzite-blizzard` to install the native **DevilutionX** Flatpak and hardlink the Diablo/Hellfire MPQs from `~/Games/battlenet/drive_c/Program Files (x86)/Diablo/`.
 
 ### Diablo via DevilutionX (native)
 
-The 1996 Diablo runs under Proton, but its menus render as a blank white screen: it draws through 8-bit palettized DirectDraw, which Wine handles poorly (the intro video uses a different path and plays fine). [DevilutionX](https://github.com/diasurgical/devilutionX) is an open-source native Linux port of the engine that plays the original data files, with widescreen, controller support and Hellfire. It is the recommended way to play Diablo here. The Proton **Diablo** shortcut stays, but only reaches Battle.net's Diablo page.
+The 1996 Diablo runs under Wine, but its menus render as a blank white screen: it draws through 8-bit palettized DirectDraw, which Wine handles poorly (the intro video uses a different path and plays fine). [DevilutionX](https://github.com/diasurgical/devilutionX) is an open-source native Linux port of the engine that plays the original data files, with widescreen, controller support and Hellfire. Launch it directly from the Bazzite desktop app menu.
 
-When the Battle.net Diablo install exists, `just bazzite-blizzard` (which now prompts for the sudo password):
+When the Battle.net Diablo install exists in `~/Games/battlenet/drive_c/Program Files (x86)/Diablo/`, `just bazzite-blizzard` (which prompts for the sudo password):
 
 1. Installs the `org.diasurgical.DevilutionX` Flatpak system-wide (Flathub).
-2. **Hardlinks** `DIABDAT.MPQ` and the four Hellfire MPQs (`hellfire`, `hfmonk`, `hfmusic`, `hfvoice`) from the Wine prefix into `~/.var/app/org.diasurgical.DevilutionX/data/diasurgical/devilution/`. The Flatpak sandbox can only read its own data directory, and a hardlink is a second name for the same file (same btrfs filesystem), so the sandbox can read it at no extra disk cost. Names are lowercase, as DevilutionX expects on Linux.
-3. Adds a native **Diablo (DevilutionX)** Steam shortcut (`/usr/bin/flatpak run org.diasurgical.DevilutionX`, Flatpak icon) with **no** Proton mapping and no prefix symlink.
-
-> [!WARNING]
-> A native shortcut must not get a compatibility tool, and neither must the global default. If DevilutionX "launches" and quits within a second, check Steam's `logs/console-linux.txt`: `Proton: Upgrading prefix ... compatdata/<its appid>` means Steam started `flatpak` under Proton. Remove the mapping (or the Properties → Compatibility override) and delete that stray `compatdata/<appid>` prefix.
+2. **Hardlinks** `DIABDAT.MPQ` and the four Hellfire MPQs (`hellfire`, `hfmonk`, `hfmusic`, `hfvoice`) from the Lutris Wine prefix into `~/.var/app/org.diasurgical.DevilutionX/data/diasurgical/devilution/`. The Flatpak sandbox can only read its own data directory, and a hardlink is a second name for the same file (same btrfs filesystem), so the sandbox can read it at no extra disk cost. Names are lowercase, as DevilutionX expects on Linux.
 
 > [!TIP]
 > With the Hellfire files present, DevilutionX asks at startup whether to play Diablo or Hellfire. Saves and settings live in the same data directory.
 
-**Gotcha:** if Battle.net repairs or patches the MPQs by replacing the files, the hardlinks keep pointing at the old copies, which is harmless (the data does not change). Delete them and re-run to re-link.
-
-**Verify:** dry-run on the VM without changing anything:
-
-```bash
-ssh bazzite@10.10.20.52 python3 ~/.local/bin/sync-steam-shortcuts.py --check
-```
-
-`UP_TO_DATE` means Steam matches. Each write keeps a `.bak` of the previous file next to it.
+**Gotcha:** if Battle.net repairs or patches the MPQs by replacing the files, the hardlinks keep pointing at the old copies, which is harmless (the data does not change). Delete them and re-run `just bazzite-blizzard` to re-link.
 
 
 ---

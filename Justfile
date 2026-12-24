@@ -781,7 +781,7 @@ bazzite-setup:
 bazzite-steam-games:
     cd ansible && uvx --from ansible ansible-playbook -i inventory/hosts.ini playbooks/configure-bazzite-vm.yml --tags steam-games
 
-# Battle.net bootstrap / Blizzard game shortcuts in Steam (no OS upgrade or reboot)
+# Blizzard / DevilutionX setup for Lutris Battle.net prefix (no OS upgrade or reboot)
 bazzite-blizzard:
     cd ansible && uvx --from ansible ansible-playbook -i inventory/hosts.ini playbooks/configure-bazzite-vm.yml --tags blizzard --ask-become-pass
 

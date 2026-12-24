@@ -21,12 +21,12 @@
   hosts: gaming_vms
   gather_facts: true
   vars:
-    ge_proton_version: GE-Proton10-34
     # Initial bootstrap build; the AppImage auto-updates itself after install.
     antigravity_appimage_url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.42.0-6194469217894400/linux-x64/Antigravity.AppImage
     sunshine_files: /var/lib/flatpak/app/dev.lizardbyte.app.Sunshine/current/active/files
     steam_library: /home/bazzite/.local/share/Steam/steamapps
-    bnet_program_files: "{{ steam_library }}/compatdata/3234450451/pfx/drive_c/Program Files (x86)"
+    # Battle.net is managed by Lutris (separate from Steam) at ~/Games/battlenet.
+    bnet_program_files: /home/bazzite/Games/battlenet/drive_c/Program Files (x86)
     devilutionx_data: /home/bazzite/.var/app/org.diasurgical.DevilutionX/data/diasurgical/devilution
     # Steam games to install, by store app ID (the number in the store URL).
     # Install-only: removing an entry does not uninstall the game.
@@ -272,51 +272,16 @@
       ansible.builtin.debug:
         var: flatpak_list.stdout_lines
 
-    - name: Ensure user Downloads directory exists
+    # Battle.net and Blizzard games are managed via Lutris (pre-installed on
+    # Bazzite) in ~/Games/battlenet, kept completely separate from Steam.
+    - name: Ensure Lutris Games directory exists
       ansible.builtin.file:
-        path: /home/bazzite/Downloads
+        path: /home/bazzite/Games
         state: directory
         owner: bazzite
         group: bazzite
         mode: '0755'
       tags: [blizzard]
-
-    - name: Pre-stage official Battle.net setup installer
-      ansible.builtin.get_url:
-        url: "https://www.battle.net/download/getInstallerForGame?os=win&gameProgram=BATTLENET_APP&version=Live"
-        dest: /home/bazzite/Downloads/Battle.net-Setup.exe
-        owner: bazzite
-        group: bazzite
-        mode: '0755'
-      tags: [blizzard]
-
-    - name: Ensure Steam compatibilitytools.d directory exists
-      ansible.builtin.file:
-        path: /home/bazzite/.local/share/Steam/compatibilitytools.d
-        state: directory
-        owner: bazzite
-        group: bazzite
-        mode: '0755'
-      tags: [blizzard]
-
-    - name: Download and install latest stable GE-Proton compatibility runner
-      ansible.builtin.unarchive:
-        src: "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/{{ ge_proton_version }}/{{ ge_proton_version }}.tar.gz"
-        dest: /home/bazzite/.local/share/Steam/compatibilitytools.d/
-        remote_src: true
-        creates: /home/bazzite/.local/share/Steam/compatibilitytools.d/{{ ge_proton_version }}
-        owner: bazzite
-        group: bazzite
-      tags: [blizzard]
-
-    - name: Verify installed Steam compatibility tools
-      ansible.builtin.command: ls -la /home/bazzite/.local/share/Steam/compatibilitytools.d/
-      register: compat_tools
-      changed_when: false
-
-    - name: Display Installed Compatibility Tools
-      ansible.builtin.debug:
-        var: compat_tools.stdout_lines
 
     # Steam games: no steamcmd (it would need the Steam password and a Steam
     # Guard code). Instead, drop a stub appmanifest per game with StateFlags
@@ -378,21 +343,13 @@
         owner: bazzite
         group: bazzite
         mode: '0755'
-      tags: [blizzard, apps]
-
-    - name: Deploy Steam shortcut synchronization script
-      ansible.builtin.copy:
-        src: ../files/sync_steam_shortcuts.py
-        dest: /home/bazzite/.local/bin/sync-steam-shortcuts.py
-        owner: bazzite
-        group: bazzite
-        mode: '0755'
-      tags: [blizzard]
+      tags: [apps]
 
     # DevilutionX: native Linux port of Diablo/Hellfire, playing the data files
-    # from the Battle.net install (the 1996 game's menus render white under
-    # Wine). The Flatpak sandbox only sees its own data dir, so the MPQs are
-    # hardlinked in: same file on disk, no extra space, readable in the sandbox.
+    # from the Lutris Battle.net install (the 1996 game's menus render white
+    # under Wine). The Flatpak sandbox only sees its own data dir, so the MPQs
+    # are hardlinked in: same file on disk, no extra space, readable in the
+    # sandbox. Launch DevilutionX directly from the desktop app menu.
     - name: Check for the Battle.net Diablo install
       ansible.builtin.stat:
         path: "{{ bnet_program_files }}/Diablo/DIABDAT.MPQ"
@@ -431,48 +388,6 @@
         label: "{{ item.dest }}"
       when: diablo_data.stat.exists
       tags: [blizzard]
-
-    # Two passes (see the script's docstring and docs/303 Step 7). Before
-    # Battle.net is installed this creates a "Battle.net" shortcut that runs the
-    # setup exe in the shared prefix; after, it adds one shortcut per installed
-    # Blizzard game. A dry run decides whether Steam has to be stopped.
-    - name: Check whether Battle.net / Blizzard shortcuts need changes
-      ansible.builtin.command: python3 /home/bazzite/.local/bin/sync-steam-shortcuts.py --check
-      register: bnet_check
-      changed_when: false
-      tags: [blizzard]
-
-    - name: Show pending Battle.net / Blizzard shortcut changes
-      ansible.builtin.debug:
-        var: bnet_check.stdout_lines
-      tags: [blizzard]
-
-    - name: Apply Battle.net / Blizzard shortcuts with Steam stopped
-      when: "'CHANGES_PENDING' in bnet_check.stdout"
-      tags: [blizzard]
-      block:
-        # Stopping the unit also stops Battle.net and any game Steam launched
-        # (same cgroup), so their config files are not rewritten underneath us.
-        - name: Stop Steam before editing its shortcuts and config
-          ansible.builtin.systemd_service:
-            name: app-steam@autostart.service
-            scope: user
-            state: stopped
-
-        - name: Sync Battle.net / Blizzard shortcuts into Steam
-          ansible.builtin.command: python3 /home/bazzite/.local/bin/sync-steam-shortcuts.py
-          register: bnet_sync
-          changed_when: true
-
-        - name: Show applied shortcut changes
-          ansible.builtin.debug:
-            var: bnet_sync.stdout_lines
-      always:
-        - name: Start Steam again
-          ansible.builtin.systemd_service:
-            name: app-steam@autostart.service
-            scope: user
-            state: started
 
     # Desktop utilities: Brave browser (Flatpak), Antigravity CLI (`agy`), and
     # the Antigravity Desktop App (official AppImage with built-in auto-updates).
