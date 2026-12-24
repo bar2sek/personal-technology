@@ -42,8 +42,3 @@ output "workload_boundary_policy_arn" {
   description = "Permissions boundary every CI-created workload role must carry"
   value       = aws_iam_policy.workload_boundary.arn
 }
-
-output "readonly_human_role_arn" {
-  description = "Read-only role for day-to-day CLI and agent sessions -> ~/.aws/config [profile readonly] role_arn"
-  value       = aws_iam_role.readonly_human.arn
-}
