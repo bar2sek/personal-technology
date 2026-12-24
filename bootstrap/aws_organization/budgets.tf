@@ -1,17 +1,12 @@
 # ==============================================================================
-# Cost Guardrails: AWS Budgets + Cost Anomaly Detection (Phase 0)
+# Cost Guardrails: Org-Wide AWS Budgets + Cost Anomaly Detection (Phase 0)
 # ==============================================================================
+# Applied in the Management Account (payer) so Consolidated Billing rolls every
+# member account's spend into one $0.00/month guardrail set.
+#
 # IMPORTANT: AWS Budgets and Cost Anomaly Detection NOTIFY only—they never stop,
 # throttle, or delete resources. Hard backstops come from SCPs (Phase 1) and
 # keeping hourly-billed lab infrastructure in disposable sandbox roots (Phase 6).
-#
-# Cost & Free-Tier Design:
-#   - AWS grants 2 free budgets per account/month ($0.02/day per additional budget).
-#     One multi-threshold budget (50% / 80% / 100% / 150% actual + 100% forecasted)
-#     covers all warning tiers at $0.00/month.
-#   - include_credit = false ensures promotional credits never mask real burn.
-#   - Cost Anomaly Detection (1 DIMENSIONAL monitor + DAILY email subscription) is
-#     free and catches forgotten hourly resources within ~24 hours.
 # ==============================================================================
 
 locals {

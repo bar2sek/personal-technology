@@ -8,7 +8,7 @@ tags:
   - aws/cost-anomaly
   - terraform
   - runbook
-status: in-progress
+status: evergreen
 aliases:
   - "AWS Cost Guardrails"
   - "AWS Phase 0"
@@ -18,7 +18,7 @@ aliases:
 
 Phase 0 (Step 0A) of the [[420-aws-mini-enterprise-architecture|AWS Mini Enterprise]]. It deploys **$0.00/month** alerting guardrails before any AWS Organizations, Control Tower, or Account Factory resources are created.
 
-Code: `bootstrap/aws/budgets.tf`, `bootstrap/aws/variables.tf`, `bootstrap/aws/outputs.tf` (applied locally via `just tf-plan aws` / `just tf-apply aws`).
+Code: `bootstrap/aws_organization/budgets.tf`, `bootstrap/aws_organization/variables.tf`, `bootstrap/aws_organization/outputs.tf` (applied locally against the clean Management Account via `AWS_PROFILE=mgmt-admin just tf-plan aws_organization` / `just tf-apply aws_organization`).
 
 ---
 
@@ -51,27 +51,30 @@ Code: `bootstrap/aws/budgets.tf`, `bootstrap/aws/variables.tf`, `bootstrap/aws/o
 
 ## 🚀 Apply & Verify Runbook
 
-Refresh AWS CLI credentials first if needed (`aws login --remote` via mobile passkey, per [[414-aws-access-hygiene|docs/414]]), then plan and apply:
+Sign in via Entra ID (`aws sso login`), then plan and apply against the clean Management Account (`mgmt-admin`):
 
 ```bash
-just tf-plan aws
-just tf-apply aws
+AWS_PROFILE=mgmt-admin just tf-plan aws_organization
+AWS_PROFILE=mgmt-admin just tf-apply aws_organization
 ```
 
 | Command | Expected Result |
 |---|---|
-| `just tf-plan aws` | `3 to add, 0 to change, 0 to destroy` (`aws_budgets_budget.monthly_cost`, `aws_ce_anomaly_monitor.services`, `aws_ce_anomaly_subscription.daily_email`) |
-| `just tf-apply aws` | Applies cleanly and outputs `monthly_budget_name` and `cost_anomaly_monitor_arn` |
+| `AWS_PROFILE=mgmt-admin just tf-plan aws_organization` | `3 to add, 0 to change, 0 to destroy` (`aws_budgets_budget.monthly_cost`, `aws_ce_anomaly_monitor.services`, `aws_ce_anomaly_subscription.daily_email`) |
+| `AWS_PROFILE=mgmt-admin just tf-apply aws_organization` | Applies cleanly and outputs `monthly_budget_name` and `cost_anomaly_monitor_arn` |
 
 Read-only CLI verification after applying:
 
 ```bash
-aws budgets describe-budgets --account-id "$(aws sts get-caller-identity --query Account --output text)"
-aws ce get-anomaly-monitors
-aws ce get-anomaly-subscriptions
+aws budgets describe-budgets --account-id "$(aws sts get-caller-identity --profile mgmt-readonly --query Account --output text)" --profile mgmt-readonly
+aws ce get-anomaly-monitors --profile mgmt-readonly
+aws ce get-anomaly-subscriptions --profile mgmt-readonly
 ```
 
 Expect one `COST` budget (`budget-aws-homelab-prod-001`, limit `10` USD), one `DIMENSIONAL` (`SERVICE`) monitor, and one `DAILY` email subscription.
+
+> [!NOTE] Completed 2026-12-24
+> Deployed on the new clean Management Account (`acct-aws-management-infra-prod-8v8j`, Org Root `r-8v8j`) with Entra ID SAML + SCIM (`aws sso login`) live across both accounts. Imported AWS's auto-created `Default-Services-Monitor` into `aws_ce_anomaly_monitor.services` and retired the leftover `CDKToolkit` stack and Bedrock gateway OIDC roles from `bootstrap/aws/`.
 
 ---
 
