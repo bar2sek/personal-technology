@@ -1,6 +1,6 @@
 services:
   home-assistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.11.0@sha256:c6c1ca9931036bf3a2c4cc088d8db25dfea3b33935a5ecc83c40349462e2f69e
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
     container_name: home-assistant
     restart: unless-stopped
     network_mode: host
@@ -16,7 +16,7 @@ services:
         max-file: "3"
 
   ha-mcp:
-    image: ghcr.io/homeassistant-ai/ha-mcp:9.3.0@sha256:8da893a58da84be7c6e2a8057dfac4fc74821bc5bf17676b5223e439e914db2b
+    image: ghcr.io/homeassistant-ai/ha-mcp:9.5.0@sha256:ac52bdc92f4b4c88f5aff85f5e1660860823d3486147f82b6726ea9b9d06cbe6
     container_name: ha-mcp
     command: ["ha-mcp-web"]
     restart: unless-stopped
