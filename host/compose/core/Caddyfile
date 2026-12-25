@@ -1,0 +1,46 @@
+# ==============================================================================
+# Caddy Reverse Proxy — Private *.bar2sek.com Wildcard TLS (Cloudflare DNS-01)
+# ==============================================================================
+# Zero public HTTP ingress: reachable only on LAN and UDM-Pro WireGuard via
+# UniFi split-horizon Local DNS pointing app hostnames to this host's LAN IP.
+#
+# Resolvers 1.1.1.1 / 1.0.0.1 ensure Caddy checks _acme-challenge TXT propagation
+# against public DNS rather than UDM-Pro's split-horizon local resolver.
+# ==============================================================================
+
+*.bar2sek.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		propagation_delay 15s
+		propagation_timeout -1
+	}
+
+	@ha host ha.bar2sek.com home.bar2sek.com
+	handle @ha {
+		reverse_proxy host.docker.internal:8123
+	}
+
+	@finance host finance.bar2sek.com
+	handle @finance {
+		reverse_proxy host.docker.internal:5006
+	}
+
+	@photos host photos.bar2sek.com immich.bar2sek.com
+	handle @photos {
+		reverse_proxy host.docker.internal:2283
+	}
+
+	@ntfy host ntfy.bar2sek.com
+	handle @ntfy {
+		reverse_proxy host.docker.internal:8085
+	}
+
+	@grafana host grafana.bar2sek.com
+	handle @grafana {
+		reverse_proxy host.docker.internal:3000
+	}
+
+	handle {
+		abort
+	}
+}

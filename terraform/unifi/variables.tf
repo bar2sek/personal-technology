@@ -24,8 +24,8 @@ variable "public_domain" {
 
 variable "ingress_vip" {
   type        = string
-  description = "MetalLB Layer 2 VIP for cluster ingress (ingress-nginx)"
-  default     = "10.10.20.50"
+  description = "LAN IP for reverse proxy ingress (Caddy on garage-nas bridge host; moves to Intel server)"
+  default     = "10.0.1.68"
 }
 
 variable "omni_ip" {
