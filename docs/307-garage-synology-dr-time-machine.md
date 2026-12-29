@@ -7,13 +7,20 @@ tags:
   - synology/dsm
   - macos/timemachine
   - kubernetes/nfs
-status: evergreen
+status: archive
 aliases:
   - "Garage Synology NAS Onboarding"
   - "Synology Time Machine & Tier-3 DR"
 ---
 
 # 🛡️ Garage Synology NAS: Time Machine & Local Tier-3 DR Mirroring
+
+> [!IMPORTANT]
+> **Retired (2026-12-29):** The 2013 Synology DS713+ (capped at DSM 7.1.1) is being retired from active service now that the single-node architecture is live ([[115-single-node-hybrid-consolidation]]).
+> - **Local Tier-3 DR:** Replaced by the pull-only, RTC-wake Ryzen `garage-nas` (~10.9 TiB ZFS RAIDZ1).
+> - **Geographic Offsite DR:** Handled by AWS S3 Object Lock + Glacier Deep Archive (avoiding the overhead of maintaining an offsite OpenVPN tunnel to EOL hardware).
+> - **macOS Time Machine:** Moving to native uCore SMB3 on `intel-server` (`tank/apps/timemachine`, 2 TB quota), automatically backed up to `garage-nas` nightly (`host/samba/smb.conf`).
+> - Historical setup steps below are preserved for reference.
 
 This runbook guides the complete end-to-end onboarding of the **Garage Synology NAS (DiskStation DS713+)**, establishing a physically segregated failure domain for continuous macOS workstation backups (`nix-mac`) and automated local Tier-3 disaster recovery mirroring for the Talos Kubernetes cluster.
 

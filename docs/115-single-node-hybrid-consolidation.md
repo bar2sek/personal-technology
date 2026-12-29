@@ -245,6 +245,12 @@ graph TD
   - Monitor missed nightly runs via the existing off-prem watchdog / `ntfy` alert so a garage power outage or hung boot is caught immediately.
   - Keep hourly macOS Time Machine on the DS713+ (or on the basement server) if 24/7 availability is wanted, since the RTC-wake box is intentionally offline during the day.
 
+> [!NOTE]
+> **Backup & Retirement Decisions (2026-12-29):**
+> - **Retire Synology DS713+:** Evaluated deploying the 2013 DS713+ (capped at DSM 7.1.1) offsite at a family member's house over UDM-Pro OpenVPN, and decided to retire it instead. With `intel-server` (live flash) → `garage-nas` (10.9 TiB pull-only offline vault) → AWS S3 Object Lock + Deep Archive, the 2 TB EOL NAS adds remote-maintenance overhead without meaningful resilience gain.
+> - **Time Machine → `intel-server`:** Move `nix-mac` hourly Time Machine backups to native uCore `smb.service` on `intel-server` (`tank/apps/timemachine`, 2 TB ZFS quota, codified in `host/samba/smb.conf`). Placing it under `tank/apps` automatically includes it in Sanoid snapshots and `garage-nas` nightly pulls.
+> - **Google Drive Owned Backup (`rclone`):** Because macOS FileProvider (`~/Library/CloudStorage`) cannot be reliably backed up by Time Machine (and only stores stub pointers for native Google Docs/Sheets), add a nightly `rclone` job directly on `intel-server` pulling from Google Drive's API (exporting Docs/Sheets/Slides to real files) into ZFS → `garage-nas`.
+
 #### Cloud (AWS S3) vs. Local Storage Breakeven (`us-east-2`, $0.12/kWh)
 
 | Local Option (~11 TB Usable) | Monthly TCO | Beats S3 Standard (~$23.55/TB/mo) | Beats Glacier Instant/Flex (~$3.70–$4.10/TB/mo) | Beats Glacier Deep Archive (~$1.01/TB/mo) |
