@@ -24,14 +24,8 @@ variable "public_domain" {
 
 variable "ingress_vip" {
   type        = string
-  description = "LAN IP for reverse proxy ingress (Caddy on garage-nas bridge host; moves to Intel server)"
-  default     = "10.0.1.68"
-}
-
-variable "omni_ip" {
-  type        = string
-  description = "Static IP address for Sidero Omni bare-metal server"
-  default     = "10.10.10.5"
+  description = "LAN IP for reverse proxy ingress (Caddy on intel-server)"
+  default     = "10.0.1.96"
 }
 
 variable "unifi_username" {
@@ -51,29 +45,7 @@ variable "unifi_api_url" {
   default     = "https://10.0.1.1"
 }
 
-variable "omni_mac_address" {
-  type        = string
-  description = "MAC address for Omni server static DHCP reservation (optional if not yet known)"
-  default     = ""
-}
-
-variable "sm_node_01_ipmi_mac" {
-  type        = string
-  description = "sm-node-01 (edge01) Supermicro IPMI BMC MAC"
-  default     = ""
-}
-
-variable "sm_node_02_ipmi_mac" {
-  type        = string
-  description = "sm-node-02 (edge02) Supermicro IPMI BMC MAC"
-  default     = ""
-}
-
-variable "sm_node_03_ipmi_mac" {
-  type        = string
-  description = "sm-node-03 (main01) Supermicro IPMI BMC MAC"
-  default     = ""
-}
+# --- Default LAN Client Reservations ---
 
 variable "printer_ip" {
   type        = string
@@ -87,71 +59,6 @@ variable "printer_mac_address" {
   default     = ""
 }
 
-# --- Kubernetes Cluster Nodes (VLAN 20: K8S-CONTROL) ---
-
-variable "sm_node_01_k8s_mac" {
-  type        = string
-  description = "sm-node-01 10GbE SFP+ interface MAC (eno7np2)"
-  default     = ""
-}
-
-variable "sm_node_01_k8s_ip" {
-  type        = string
-  description = "Static IP for sm-node-01 on K8S-CONTROL (VLAN 20)"
-  default     = "10.10.20.199"
-}
-
-variable "sm_node_02_k8s_mac" {
-  type        = string
-  description = "sm-node-02 10GbE SFP+ interface MAC (eno7np2)"
-  default     = ""
-}
-
-variable "sm_node_02_k8s_ip" {
-  type        = string
-  description = "Static IP for sm-node-02 on K8S-CONTROL (VLAN 20)"
-  default     = "10.10.20.120"
-}
-
-variable "sm_node_03_k8s_mac" {
-  type        = string
-  description = "sm-node-03 10GbE SFP+ interface MAC (ens6f0)"
-  default     = ""
-}
-
-variable "sm_node_03_k8s_ip" {
-  type        = string
-  description = "Static IP for sm-node-03 on K8S-CONTROL (VLAN 20)"
-  default     = "10.10.20.131"
-}
-
-variable "pc_node_04_k8s_mac" {
-  type        = string
-  description = "pc-node-04 (storage-worker) 10G SFP+ interface MAC (enp43s0f0)"
-  default     = ""
-}
-
-
-variable "pc_node_04_k8s_ip" {
-  type        = string
-  description = "Static IP for pc-node-04 on K8S-CONTROL (VLAN 20)"
-  default     = "10.10.20.20"
-}
-
-variable "pc_node_05_k8s_mac" {
-  type        = string
-  description = "pc-node-05 (gpu-worker) onboard interface MAC (enp12s0)"
-  default     = ""
-}
-
-variable "pc_node_05_k8s_ip" {
-  type        = string
-  description = "Static IP for pc-node-05 on K8S-CONTROL (VLAN 20)"
-  default     = "10.10.20.111"
-}
-
-# --- Standalone Gaming PC (Default LAN Wi-Fi) ---
-
 variable "bazzite_wifi_mac" {
   type        = string
   description = "Permanent Wi-Fi MAC address for Bazzite gaming PC (wlp13s0)"
@@ -162,4 +69,28 @@ variable "bazzite_wifi_ip" {
   type        = string
   description = "Static IP address for Bazzite gaming PC on default LAN Wi-Fi"
   default     = "10.0.1.26"
+}
+
+variable "intel_server_mac" {
+  type        = string
+  description = "Onboard 2.5GbE NIC MAC address for intel-server (enp4s0)"
+  default     = ""
+}
+
+variable "intel_server_ip" {
+  type        = string
+  description = "Static IP address for intel-server on default LAN"
+  default     = "10.0.1.96"
+}
+
+variable "garage_nas_mac" {
+  type        = string
+  description = "Onboard NIC MAC address for garage-nas (enp42s0)"
+  default     = ""
+}
+
+variable "garage_nas_ip" {
+  type        = string
+  description = "Static IP address for garage-nas on default LAN"
+  default     = "10.0.1.68"
 }
