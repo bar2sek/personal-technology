@@ -65,6 +65,7 @@ talos/omni-server/kubeconfig
 # Secrets & Environment Configurations
 .env
 .env.*
+!.env.example
 *.env
 secrets.yaml
 *.secrets.yaml
