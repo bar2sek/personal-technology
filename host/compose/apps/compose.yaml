@@ -27,8 +27,15 @@ services:
     volumes:
       - /var/mnt/tank/apps/ntfy/data:/var/lib/ntfy:Z
       - /var/mnt/tank/apps/ntfy/server.yml:/etc/ntfy/server.yml:ro,Z
+    networks:
+      - default
+      - monitoring
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  monitoring:
+    external: true

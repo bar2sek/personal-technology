@@ -39,6 +39,9 @@ All dashboards under `dashboards/` are auto-provisioned into Grafana's **Homelab
 | **Container Detail** | `container-detail` | Templated `$stack` / `$container` deep-dive: status, uptime, CPU breakdown & throttling, memory (working set/RSS/cache/swap), processes/FDs, network RX/TX & drops, and filesystem I/O. |
 | **Caddy HTTP Ingress** | `caddy-ingress` | Per-host request rate, 4xx/5xx error rates, in-flight requests, p50/p95/p99 latency, response throughput, config reload status, and Caddy container resources. |
 | **Immich Photos** | `immich-app` | All 4 Immich containers' CPU/RAM/disk/network, Caddy HTTP traffic & latency for `photos.bar2sek.com` / `immich.bar2sek.com`, and native OpenTelemetry API + worker job queue metrics. |
+| **Home Assistant** | `home-assistant-app` | `home-assistant` + `ha-mcp` resources, entity counts & unavailable-sensor table, state changes/min by domain, Caddy HTTP traffic/latency, top power sensors, and thermostat current vs. target temps. |
+| **ntfy Notifications** | `ntfy-app` | Messages published/cached, active subscribers/topics/visitors, HTTP request rates (ntfy + Caddy), and container CPU/memory. |
+| **Storage — ZFS & SMART Drive Health** | `storage-zfs-smart` | ZFS `tank` pool state/capacity/ARC hit ratio, SMART pass/fail status, temps, power-on hours, NVMe wear, and per-drive throughput/IOPS across all 8 SSDs. |
 
 ## First-Time Network Setup & Deployment
 
