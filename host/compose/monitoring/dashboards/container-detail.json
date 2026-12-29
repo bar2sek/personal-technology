@@ -1,0 +1,221 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": ["homelab"],
+      "targetBlank": false,
+      "title": "Homelab Dashboards",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "id": 1,
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" },
+      "targets": [{ "expr": "(time() - max(container_last_seen{name=\"$container\"})) < bool 60", "refId": "A" }],
+      "title": "Status",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } } },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "id": 2,
+      "targets": [{ "expr": "time() - max(container_start_time_seconds{name=\"$container\"})", "refId": "A" }],
+      "title": "Uptime",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 50 }, { "color": "red", "value": 100 }] } } },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "id": 3,
+      "targets": [{ "expr": "sum(rate(container_cpu_usage_seconds_total{name=\"$container\"}[2m])) * 100", "refId": "A" }],
+      "title": "CPU Usage %",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1073741824 }, { "color": "red", "value": 4294967296 }] } } },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "id": 4,
+      "targets": [{ "expr": "max(container_memory_working_set_bytes{name=\"$container\"})", "refId": "A" }],
+      "title": "Memory Working Set",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } } },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "id": 5,
+      "targets": [{ "expr": "sum(rate(container_network_receive_bytes_total{name=\"$container\"}[2m]) + rate(container_network_transmit_bytes_total{name=\"$container\"}[2m]))", "refId": "A" }],
+      "title": "Network Total",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } } },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "id": 6,
+      "targets": [{ "expr": "sum(rate(container_fs_reads_bytes_total{name=\"$container\"}[2m]) + rate(container_fs_writes_bytes_total{name=\"$container\"}[2m]))", "refId": "A" }],
+      "title": "Disk I/O Total",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 7,
+      "targets": [
+        { "expr": "sum(rate(container_cpu_usage_seconds_total{name=\"$container\"}[2m])) * 100", "legendFormat": "Total CPU %", "refId": "A" },
+        { "expr": "sum(rate(container_cpu_user_seconds_total{name=\"$container\"}[2m])) * 100", "legendFormat": "User CPU %", "refId": "B" },
+        { "expr": "sum(rate(container_cpu_system_seconds_total{name=\"$container\"}[2m])) * 100", "legendFormat": "System CPU %", "refId": "C" }
+      ],
+      "title": "CPU Usage Breakdown",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 8,
+      "targets": [
+        { "expr": "sum(rate(container_cpu_cfs_throttled_periods_total{name=\"$container\"}[2m])) / clamp_min(sum(rate(container_cpu_cfs_periods_total{name=\"$container\"}[2m])), 1) * 100", "legendFormat": "Throttled Periods %", "refId": "A" }
+      ],
+      "title": "CPU Throttling",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 9,
+      "targets": [
+        { "expr": "container_memory_working_set_bytes{name=\"$container\"}", "legendFormat": "Working Set", "refId": "A" },
+        { "expr": "container_memory_rss{name=\"$container\"}", "legendFormat": "RSS", "refId": "B" },
+        { "expr": "container_memory_cache{name=\"$container\"}", "legendFormat": "Cache", "refId": "C" },
+        { "expr": "container_memory_swap{name=\"$container\"}", "legendFormat": "Swap", "refId": "D" }
+      ],
+      "title": "Memory Breakdown",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 10,
+      "targets": [
+        { "expr": "container_processes{name=\"$container\"}", "legendFormat": "Processes", "refId": "A" },
+        { "expr": "container_threads{name=\"$container\"}", "legendFormat": "Threads", "refId": "B" },
+        { "expr": "container_file_descriptors{name=\"$container\"}", "legendFormat": "Open FDs", "refId": "C" }
+      ],
+      "title": "Processes, Threads & Open FDs",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "id": 11,
+      "targets": [
+        { "expr": "sum(rate(container_network_receive_bytes_total{name=\"$container\"}[2m]))", "legendFormat": "RX", "refId": "A" },
+        { "expr": "-sum(rate(container_network_transmit_bytes_total{name=\"$container\"}[2m]))", "legendFormat": "TX", "refId": "B" }
+      ],
+      "title": "Network Throughput",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "pps", "min": 0 } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "id": 12,
+      "targets": [
+        { "expr": "sum(rate(container_network_receive_errors_total{name=\"$container\"}[2m]))", "legendFormat": "RX Errors", "refId": "A" },
+        { "expr": "sum(rate(container_network_transmit_errors_total{name=\"$container\"}[2m]))", "legendFormat": "TX Errors", "refId": "B" },
+        { "expr": "sum(rate(container_network_receive_packets_dropped_total{name=\"$container\"}[2m]))", "legendFormat": "RX Dropped", "refId": "C" },
+        { "expr": "sum(rate(container_network_transmit_packets_dropped_total{name=\"$container\"}[2m]))", "legendFormat": "TX Dropped", "refId": "D" }
+      ],
+      "title": "Network Errors & Drops",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps" } },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 28 },
+      "id": 13,
+      "targets": [
+        { "expr": "sum(rate(container_fs_reads_bytes_total{name=\"$container\"}[2m]))", "legendFormat": "Read", "refId": "A" },
+        { "expr": "-sum(rate(container_fs_writes_bytes_total{name=\"$container\"}[2m]))", "legendFormat": "Write", "refId": "B" }
+      ],
+      "title": "Filesystem Read / Write Throughput",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["homelab", "intel-server", "containers"],
+  "templating": {
+    "list": [
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(container_last_seen{name!=\"\"}, container_label_com_docker_compose_project)",
+        "includeAll": true,
+        "label": "Stack",
+        "multi": true,
+        "name": "stack",
+        "query": {
+          "query": "label_values(container_last_seen{name!=\"\"}, container_label_com_docker_compose_project)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(container_last_seen{name!=\"\", container_label_com_docker_compose_project=~\"$stack\"}, name)",
+        "includeAll": false,
+        "label": "Container",
+        "multi": false,
+        "name": "container",
+        "query": {
+          "query": "label_values(container_last_seen{name!=\"\", container_label_com_docker_compose_project=~\"$stack\"}, name)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "title": "Container Detail",
+  "uid": "container-detail",
+  "version": 1
+}

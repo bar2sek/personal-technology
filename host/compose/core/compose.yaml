@@ -16,8 +16,15 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
       - /var/mnt/tank/apps/caddy/data:/data:Z
       - /var/mnt/tank/apps/caddy/config:/config:Z
+    networks:
+      - default
+      - monitoring
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  monitoring:
+    external: true

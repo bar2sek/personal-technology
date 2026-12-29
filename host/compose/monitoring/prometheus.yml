@@ -18,3 +18,21 @@ scrape_configs:
       - targets: ["cadvisor:8080"]
         labels:
           instance: intel-server
+
+  - job_name: caddy
+    static_configs:
+      - targets: ["caddy:9180"]
+        labels:
+          instance: intel-server
+
+  - job_name: immich-api
+    static_configs:
+      - targets: ["immich-server:8081"]
+        labels:
+          instance: intel-server
+
+  - job_name: immich-microservices
+    static_configs:
+      - targets: ["immich-server:8082"]
+        labels:
+          instance: intel-server

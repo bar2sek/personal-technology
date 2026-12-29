@@ -1,0 +1,13 @@
+[Unit]
+Description=Pull-Only Nightly ZFS Backup (syncoid) & RTC-Wake Auto-Poweroff
+Wants=network-online.target zfs.target
+After=network-online.target zfs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nightly-backup.sh
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

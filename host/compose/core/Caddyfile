@@ -8,6 +8,19 @@
 # against public DNS rather than UDM-Pro's split-horizon local resolver.
 # ==============================================================================
 
+{
+	metrics {
+		per_host
+		observe_catchall_hosts
+	}
+}
+
+# Internal-only Prometheus metrics endpoint (reachable only on the Docker
+# `monitoring` network; port 9180 is not published to the host).
+:9180 {
+	metrics /metrics
+}
+
 *.bar2sek.com {
 	tls {
 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}

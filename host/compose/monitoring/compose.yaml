@@ -14,6 +14,9 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
       - /var/mnt/tank/apps/monitoring/prometheus:/prometheus:Z
+    networks:
+      - default
+      - monitoring
     logging:
       driver: json-file
       options:
@@ -43,7 +46,7 @@ services:
         max-file: "3"
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1@sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435
+    image: ghcr.io/google/cadvisor:v0.62.0@sha256:9147ad910480c9e00cc47cd5519b9477de2e91c643faa9f85f1226cb3a23d8f3
     container_name: cadvisor
     restart: unless-stopped
     privileged: true
@@ -53,6 +56,7 @@ services:
       - "--housekeeping_interval=15s"
       - "--docker_only=true"
       - "--store_container_labels=false"
+      - "--whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service"
     devices:
       - /dev/kmsg:/dev/kmsg
     volumes:
@@ -92,3 +96,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  monitoring:
+    external: true

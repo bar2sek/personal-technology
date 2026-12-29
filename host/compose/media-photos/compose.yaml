@@ -16,9 +16,13 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOSTNAME: immich-valkey
       IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning:3003
+      IMMICH_TELEMETRY_INCLUDE: all
     volumes:
       - /var/mnt/tank/apps/immich/upload:/data:Z
       - /etc/localtime:/etc/localtime:ro
+    networks:
+      - default
+      - monitoring
     logging:
       driver: json-file
       options:
@@ -64,3 +68,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  monitoring:
+    external: true

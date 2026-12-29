@@ -189,10 +189,20 @@ in
     includes = [
       "~/.orbstack/ssh/config"
     ];
-    settings."*" = {
-      IdentityFile = "~/.ssh/id_ed25519";
-      AddKeysToAgent = "yes";
-      UseKeychain = "yes";
+    settings = {
+      "intel-server" = {
+        HostName = "10.0.1.96";
+        User = "admin";
+      };
+      "garage-nas" = {
+        HostName = "10.0.1.68";
+        User = "admin";
+      };
+      "*" = {
+        IdentityFile = "~/.ssh/id_ed25519";
+        AddKeysToAgent = "yes";
+        UseKeychain = "yes";
+      };
     };
   };
 
