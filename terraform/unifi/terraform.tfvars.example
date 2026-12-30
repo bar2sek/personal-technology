@@ -13,3 +13,14 @@ printer_mac_address = "xx:xx:xx:xx:xx:xx"
 bazzite_wifi_mac    = "xx:xx:xx:xx:xx:xx"
 intel_server_mac    = "xx:xx:xx:xx:xx:xx"
 garage_nas_mac      = "xx:xx:xx:xx:xx:xx"
+
+# Remote Access: Scoped Cloudflare API Token (Zone:DNS:Edit) for UDM-Pro DDNS
+cloudflare_ddns_token = "your-scoped-cloudflare-dns-edit-token"
+
+# WireGuard Client Peers (public keys generated locally on each device)
+wireguard_peers = {
+  # "nix-mac" = {
+  #   interface_ip = "10.100.0.2"
+  #   public_key   = "<base64-public-key>"
+  # }
+}

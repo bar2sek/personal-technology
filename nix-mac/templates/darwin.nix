@@ -83,6 +83,7 @@ in
       "awscli"                   # AWS CLI
       "aws-cdk"                  # AWS Cloud Development Kit CLI (cdk)
       "hashicorp/tap/terraform"  # HashiCorp Terraform CLI
+      "mas"                      # Mac App Store CLI (required for homebrew.masApps)
       "node"                     # Node.js runtime & npm
       "typescript"               # TypeScript compiler & CLI (tsc)
     ];
@@ -124,7 +125,7 @@ in
 
     # Mac App Store Applications (Optional, requires numeric App ID)
     masApps = {
-      # "Keynote" = 409183694;
+      "WireGuard" = 1451685025; # Native macOS WireGuard client (supports Apple On-Demand)
     };
   };
 

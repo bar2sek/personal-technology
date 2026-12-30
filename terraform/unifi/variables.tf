@@ -94,3 +94,32 @@ variable "garage_nas_ip" {
   description = "Static IP address for garage-nas on default LAN"
   default     = "10.0.1.68"
 }
+
+# --- Remote Access: Cloudflare DDNS & WireGuard VPN ---
+
+variable "cloudflare_ddns_token" {
+  type        = string
+  description = "Scoped Cloudflare API token (Zone:DNS:Edit on bar2sek.com) for UDM-Pro DDNS"
+  sensitive   = true
+}
+
+variable "wireguard_subnet" {
+  type        = string
+  description = "WireGuard VPN server subnet in gateway CIDR form (e.g., 10.100.0.1/24)"
+  default     = "10.100.0.1/24"
+}
+
+variable "wireguard_port" {
+  type        = number
+  description = "UDP listen port for the UDM-Pro WireGuard server"
+  default     = 51820
+}
+
+variable "wireguard_peers" {
+  type = map(object({
+    interface_ip = string
+    public_key   = string
+  }))
+  description = "Map of WireGuard client peers (keyed by device name). Private keys stay on devices."
+  default     = {}
+}

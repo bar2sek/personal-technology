@@ -47,3 +47,13 @@ output "local_dns_ingress" {
   value       = "${unifi_dns_record.ingress_target.name} -> ${unifi_dns_record.ingress_target.value}"
   description = "Local split-horizon DNS ingress target (Caddy on intel-server)"
 }
+
+output "wireguard_endpoint" {
+  value       = "vpn.${var.public_domain}:${var.wireguard_port}"
+  description = "Public DDNS endpoint for WireGuard client profiles"
+}
+
+output "wireguard_server_public_key" {
+  value       = unifi_vpn_server.wireguard.wireguard.public_key
+  description = "UDM-Pro WireGuard server public key (paste into client Peer PublicKey)"
+}
