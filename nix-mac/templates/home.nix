@@ -89,10 +89,6 @@ in
     TF_PLUGIN_CACHE_DIR = "$HOME/.terraform.d/plugin-cache";
   };
 
-  # Declarative symlink to the Tailscale CLI bundled inside the Homebrew cask app
-  home.file.".local/bin/tailscale".source =
-    config.lib.file.mkOutOfStoreSymlink "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-
   # Home-directory command runner: `~/Justfile` is owned by home-manager so it never drifts
   home.file."Justfile".source = ./Justfile;
 
@@ -277,7 +273,6 @@ in
       # fetches fresh credentials on every run. Scoped to terraform only:
       # a global AWS_PROFILE would point `aws login` at that profile and fail.
       terraform = "AWS_PROFILE=\${AWS_PROFILE:-terraform} terraform";
-      ts = "tailscale";
 
       # AWS & Cloud Development Kit (CDK) Shortcuts
       assume = "source assume";

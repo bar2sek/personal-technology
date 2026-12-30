@@ -117,7 +117,6 @@ in
       "ghostty"
       "google-gemini"
       "orbstack"
-      "tailscale-app"
       "moonlight"
       "tigervnc" # KubeVirt VM consoles (virtctl vnc); macOS Screen Sharing rejects passwordless VNC
       "visual-studio-code"
@@ -321,7 +320,7 @@ in
   # ----------------------------------------------------------------------
   # Heavy disk housekeeping (GarageBand/iMovie purge, APFS snapshot thinning)
   # lives in `just debloat` / `just prune-all` so everyday `just switch` runs stay fast.
-  # User-scope files and CLI symlinks (Tailscale, Justfile, dotfiles) live in home.nix.
+  # User-scope files and CLI symlinks (Justfile, dotfiles) live in home.nix.
   system.activationScripts.postActivation.text = ''
     PRIMARY_USER="${config.system.primaryUser}"
     USER_HOME="/Users/$PRIMARY_USER"
