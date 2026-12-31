@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Nightly Google Drive Backup at 01:15 (before garage-nas 02:00 pull)
+
+[Timer]
+OnCalendar=*-*-* 01:15:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

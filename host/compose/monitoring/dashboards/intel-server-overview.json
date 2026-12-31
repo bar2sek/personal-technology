@@ -30,8 +30,8 @@
       "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 75 }, { "color": "red", "value": 90 }] } } },
       "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
       "id": 2,
-      "targets": [{ "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100", "refId": "A" }],
-      "title": "Memory Used %",
+      "targets": [{ "expr": "clamp_min((1 - ((node_memory_MemAvailable_bytes + node_zfs_arc_size) / node_memory_MemTotal_bytes)) * 100, 0)", "refId": "A" }],
+      "title": "Memory Used % (excl. ZFS ARC)",
       "type": "stat"
     },
     {
@@ -279,8 +279,9 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
       "id": 8,
       "targets": [
-        { "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes", "legendFormat": "Used", "refId": "A" },
-        { "expr": "node_memory_MemAvailable_bytes", "legendFormat": "Available", "refId": "B" }
+        { "expr": "clamp_min(node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes - node_zfs_arc_size, 0)", "legendFormat": "Used (Apps + OS)", "refId": "A" },
+        { "expr": "node_zfs_arc_size", "legendFormat": "ZFS ARC Cache", "refId": "B" },
+        { "expr": "node_memory_MemAvailable_bytes", "legendFormat": "Available", "refId": "C" }
       ],
       "title": "Host Memory",
       "type": "timeseries"
@@ -355,5 +356,5 @@
   "time": { "from": "now-6h", "to": "now" },
   "title": "Intel Server & Containers Overview",
   "uid": "intel-server-overview",
-  "version": 2
+  "version": 3
 }

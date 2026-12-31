@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly Read-Only Google Drive Backup (rclone)
+Wants=network-online.target zfs.target
+After=network-online.target zfs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gdrive-backup.sh
+StandardOutput=journal
+StandardError=journal
+Nice=10
+IOSchedulingClass=idle
