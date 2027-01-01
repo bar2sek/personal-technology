@@ -1,5 +1,8 @@
 # Cloudflare Tunnel & Zero Trust Remote Access Architecture
 
+> [!WARNING] Retired (2027-01-01)
+> The Cloudflare Tunnel (`tunnel-clf-homelab-prod-use2-001`), public tunnel CNAMEs, and Zero Trust Access applications were decommissioned after moving personal remote access to the UDM-Pro native WireGuard VPN (see [[206-unifi-wireguard-ddns]]). Kept as a historical reference alongside the archived Kubernetes manifests.
+
 This guide outlines the architecture, security benefits, and Kubernetes deployment manifest for **[Cloudflare Tunnels (`cloudflared`)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)** to securely expose homelab applications to the internet without opening router ports.
 
 ---
