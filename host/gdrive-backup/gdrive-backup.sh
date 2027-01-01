@@ -33,7 +33,12 @@ notify() {
     source /etc/gdrive-backup.env
   fi
   if [[ -n "${NTFY_URL:-}" ]]; then
+    local auth_args=()
+    if [[ -n "${NTFY_TOKEN:-}" ]]; then
+      auth_args=(-H "Authorization: Bearer ${NTFY_TOKEN}")
+    fi
     curl -fsS --max-time 10 \
+      "${auth_args[@]}" \
       -H "Title: ${title}" \
       -H "Priority: ${prio}" \
       -d "${msg}" \
@@ -65,7 +70,8 @@ run_sync() {
     --transfers 4 \
     --checkers 8 \
     --stats-one-line \
-    --stats 30s
+    --stats 30s \
+    --stats-log-level NOTICE || return 1
 
   local used files
   used="$(zfs list -H -o used tank/apps/gdrive-backup)"

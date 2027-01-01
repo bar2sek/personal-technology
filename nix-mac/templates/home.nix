@@ -189,10 +189,16 @@ in
       "intel-server" = {
         HostName = "10.0.1.96";
         User = "admin";
+        SetEnv = {
+          TERM = "xterm-256color";
+        };
       };
       "garage-nas" = {
         HostName = "10.0.1.68";
         User = "admin";
+        SetEnv = {
+          TERM = "xterm-256color";
+        };
       };
       "*" = {
         IdentityFile = "~/.ssh/id_ed25519";
